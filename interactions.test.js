@@ -35,6 +35,31 @@ test('only fresh public stories enter the lounge, with source attribution and no
   assert.ok(state.breaks.at(-1).lines[0].message.includes(a.hobby));
 });
 
+test('walks rotate sourced trends and jokes without repeating the last headline or using a model', () => {
+  const { office, state, a, b } = setup(() => {
+    throw Error('Unexpected model request');
+  });
+  office.lounge.news = ['One', 'Two'].map((title) => ({
+    source: 'BBC Technology',
+    published: Date.now(),
+    title,
+    url: 'https://www.bbc.com/' + title,
+  }));
+  const walk = () => {
+    const entry = office.lounge.stroll(a.team, 1);
+    entry.time -= 181000;
+    return entry;
+  };
+  const first = walk(),
+    second = walk(),
+    third = walk();
+  assert.ok(first.story);
+  assert.notEqual(first.story.url, third.story.url);
+  assert.equal(second.title, 'Tell me a joke');
+  assert.equal(state.jobs.length, 0);
+  office.lounge.news[0].published = office.lounge.news[1].published = 0;
+  assert.throws(() => office.lounge.start(a.id, b.id, first.title), /available/);
+});
 function setup(ask) {
   const state = newOffice(),
     [a, b] = state.people;

@@ -19,6 +19,48 @@ const hobbies = [
 ];
 const hobby = (p) => hobbies[p.look % hobbies.length];
 const newsTopic = 'Latest news and events';
+const trendTopic = 'Trending in tech, culture and business';
+const jokeTopic = 'Tell me a joke';
+const jokes = [
+  [
+    'Why did the keyboard ask for a vacation?',
+    'Too many shifts?',
+    'Exactly. And it still had no escape.',
+  ],
+  [
+    'My spreadsheet tried stand-up last night.',
+    'How was it?',
+    'Great delivery. The jokes were a little formulaic.',
+  ],
+  ['Our printer has a band now.', 'Please tell me it’s a cover band.', 'No idea. They mostly jam.'],
+  [
+    'I taught my dog to code.',
+    'What did he build?',
+    'A fetch request. He’s still working on return.',
+  ],
+  [
+    'I asked the coffee machine for career advice.',
+    'What did it say?',
+    'Take things one grind at a time.',
+  ],
+  [
+    'I started a support group for lost chargers.',
+    'Did anyone turn up?',
+    'Just a bunch of loose connections.',
+  ],
+  [
+    'My cat just started a design agency.',
+    'What does it specialize in?',
+    'White space. She clears the desk in one swipe.',
+  ],
+  [
+    'I’m writing a mystery about an empty calendar.',
+    'Who’s the suspect?',
+    'No one. Everyone has an alibi for that slot.',
+  ],
+];
+const trending = (s) =>
+  fresh(s) && ['BBC Technology', 'BBC Culture', 'BBC Business'].includes(s.source);
 const hobbyTopic = 'Our hobbies';
 
 // Short local scenes keep the office lively without starting model jobs.
@@ -104,6 +146,7 @@ export const topics = [
   'A friendly desk rivalry',
   'Name the office band',
   hobbyTopic,
+  jokeTopic,
 ];
 
 // Each row is a complete exchange so the reply always fits the opener.
@@ -225,18 +268,68 @@ export class Lounge {
     p.hobby = hobby(p)[0];
   }
   get topics() {
-    return this.news.some((s) => fresh(s)) ? [newsTopic, ...topics] : topics;
+    return [
+      ...(this.news.some(trending) ? [trendTopic] : []),
+      ...(this.news.some((s) => fresh(s)) ? [newsTopic] : []),
+      ...topics,
+    ];
   }
   chat(a, b, topic, source) {
     const last = this.entries.findLast((e) => e.title === topic);
     const choose = (options) => pick(options.filter((x) => last?.lines[2]?.message !== x));
     const entry = this.create(a, b, topic, source);
-    if (topic === newsTopic) {
-      const current = this.news.filter((s) => fresh(s));
+    if (topic === jokeTopic) {
+      const recent = this.entries
+        .filter((e) => e.title === topic && e !== entry)
+        .slice(-(jokes.length - 1));
+      const [opening, reply, punchline] = pick(
+        jokes.filter(([line]) => !recent.some((e) => e.lines[0]?.message === line)),
+      );
+      this.line(entry, a, b, opening);
+      this.line(entry, b, a, reply);
+      this.line(entry, a, b, punchline);
+    } else if (topic === newsTopic || topic === trendTopic) {
+      const current = this.news.filter((s) => (topic === trendTopic ? trending(s) : fresh(s)));
       const unused = current.filter(
         (s) => !this.entries.slice(-12).some((e) => e.story?.url === s.url),
       );
       const story = (entry.story = pick(unused.length ? unused : current));
+      if (topic === trendTopic) {
+        this.line(
+          entry,
+          a,
+          b,
+          pick([
+            'Have you seen this one? ',
+            'This caught my eye over coffee. ',
+            'What’s your take on this? ',
+          ]) +
+            '“' +
+            story.title +
+            '”',
+        );
+        this.line(
+          entry,
+          b,
+          a,
+          story.source === 'BBC Technology'
+            ? 'I’d love to see what people actually use a month from now.'
+            : story.source === 'BBC Culture'
+              ? 'I want to hear what the people who made it have to say.'
+              : 'I’m curious how this looks to the people doing the day-to-day work.',
+        );
+        this.line(
+          entry,
+          a,
+          b,
+          choose([
+            'Let’s follow the story. I’m guessing the details will be more interesting than the headline.',
+            'I’m saving that one for lunch. I’d like a second perspective.',
+            'Fair point. I want to read the full piece before I pick a side.',
+          ]),
+        );
+        return entry;
+      }
       this.line(entry, a, b, 'Did you see this from ' + story.source + '? “' + story.title + '”');
       this.line(
         entry,
@@ -359,7 +452,17 @@ export class Lounge {
       this.line(entry, teacher, learner, 'Tell me what you’d change. I’m still refining it.');
       break;
     }
-    entry ??= this.chat(a, b, hobbyTopic, 'local');
+    if (!entry) {
+      const schedule = this.news.some(trending)
+        ? [trendTopic, jokeTopic, trendTopic, hobbyTopic]
+        : [jokeTopic, hobbyTopic, this.topics.includes(newsTopic) ? newsTopic : jokeTopic];
+      entry = this.chat(
+        a,
+        b,
+        schedule[this.entries.filter((e) => e.walk && !e.tip).length % schedule.length],
+        'local',
+      );
+    }
     entry.walk = { team, number };
     return entry;
   }
@@ -368,7 +471,8 @@ export class Lounge {
     const idle = this.idle();
     if (idle.length < 2) return;
     const local = this.entries.filter((b) => b.source === 'local');
-    if (!newcomer && Date.now() - (this.entries.at(-1)?.time ?? 0) < 30 * 60000) return;
+    if (!newcomer && Date.now() - (this.entries.findLast((e) => !e.walk)?.time ?? 0) < 30 * 60000)
+      return;
     const lastSeen = (id) => this.entries.findLastIndex((b) => b.pair.includes(id));
     idle.sort((a, b) => lastSeen(a.id) - lastSeen(b.id));
     const first = newcomer && idle.includes(newcomer) ? newcomer : idle[0];
@@ -394,7 +498,7 @@ export class Lounge {
       throw Error('Choose two different available teammates.');
     if (!this.topics.includes(topic))
       throw Error('Choose a currently available coffee break topic.');
-    if (topic === hobbyTopic || topic === newsTopic) {
+    if ([hobbyTopic, newsTopic, trendTopic, jokeTopic].includes(topic)) {
       const entry = this.chat(a, b, topic, 'simulated');
       this.office.save();
       return entry.id;

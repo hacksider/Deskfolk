@@ -1,5 +1,8 @@
 // Fixed public feeds only. Requests contain no employee, project or office information.
 const feeds = [
+  ['BBC Technology', 'https://feeds.bbci.co.uk/news/technology/rss.xml'],
+  ['BBC Culture', 'https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml'],
+  ['BBC Business', 'https://feeds.bbci.co.uk/news/business/rss.xml'],
   ['BBC News', 'https://feeds.bbci.co.uk/news/world/rss.xml'],
   ['NASA', 'https://www.nasa.gov/feed/'],
 ];

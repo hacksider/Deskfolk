@@ -2039,7 +2039,7 @@ setInterval(() => {
     !document.hidden &&
     !dialog.open &&
     live().length >= 2 &&
-    Date.now() - (state.breaks?.at(-1)?.time || 0) >= 30 * 60000
+    Date.now() - (state.breaks?.findLast((e) => !e.walk)?.time || 0) >= 30 * 60000
   ) {
     update({ action: 'banter' }).catch((err) => notify(err.message));
   }

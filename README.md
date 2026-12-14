@@ -1,4 +1,4 @@
-# Deskfolk 3.4.1
+# Deskfolk 3.5.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -102,7 +102,7 @@ Open **Reports** for team progress, discussions, open issues, next steps and a d
 
 ## Free time
 
-Employees have individual hobbies and can talk about headlines during simulated breaks. Select **Interactions → Coffee break** to pick a topic. Every 30 minutes the server requests the public BBC World and NASA RSS feeds without including office data. A news scene links to its source and date. Stories older than 72 hours drop out of rotation. Offline, hobbies and other local scenes still work. Social conversations use no model tokens and stay out of work prompts.
+Employees have individual hobbies and can talk about headlines during simulated breaks. On walks they swap jokes and discuss fresh technology, culture and business stories. Choose **Tell me a joke** anytime, or pick the trends topic when fresh stories are available. Select **Interactions → Coffee break** to pick a topic. Every 30 minutes the server requests the public BBC World, Technology, Culture, Business and NASA RSS feeds without including office data. A news scene links to its source and date. Stories older than 72 hours drop out of rotation. Offline, hobbies and other local scenes still work. Social conversations use no model tokens and stay out of work prompts.
 
 ## Assigning multiple projects
 
