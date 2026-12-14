@@ -1,4 +1,4 @@
-# Deskfolk 1.7.1
+# Deskfolk 1.7.2
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -45,9 +45,9 @@ Each delivered version counts once. Acceptances and revision requests count when
 
 Click an employee at their desk or on their team card to open **Interactions**. Conversations appear newest first, with each exchange in speaking order. Use **Work** for assignments, questions, replies, reports, issues and feedback. Select a task heading to see the original work. **Chat** opens your direct conversation with that employee.
 
-**Fun** includes two kinds of exchanges. **Office banter** uses short scripted scenes for available teammates at startup, when someone joins, and occasionally while the office tab is visible. Regular scenes are spaced at least 30 minutes apart. Disable them in Settings. They use no model requests.
+**Fun** is simulated locally. **Office banter** randomly picks a short scene for available teammates at startup, when someone joins, and occasionally while the office tab is visible. Regular scenes are spaced at least 30 minutes apart. Disable them in Settings.
 
-For a fresh exchange, choose **Coffee break**, a teammate and a topic. **Start break** makes two GPT-6.3 Astra requests through your subscription. Each employee speaks in their own voice and the second sees the opening line. Both participants keep the conversation in their history. Coffee breaks use character information only, stay out of task reports and reviews, and never hold up assignments.
+Choose **Coffee break**, a teammate and a topic for a random local exchange. Both participants keep the conversation in their history. Banter and breaks use zero model tokens, work offline and stay out of work prompts, performance statistics and reviews. Older AI breaks remain in history. Switch to **Chat** to message an employee using your subscription.
 
 ## Working together
 

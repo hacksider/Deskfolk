@@ -66,34 +66,35 @@ test('automatic scenes respect quiet mode, busy employees and spacing, and survi
   assert.deepEqual(interactions(restored.state, b.id, 'fun'), interactions(state, a.id, 'fun'));
   assert.equal(restored.lounge.automatic(), undefined);
 });
-test('a live break uses the two personalities and the real first reply without consulting the work context', async () => {
-  const calls = [];
-  const { office, state, a, b } = setup(async (prompt) => {
-    calls.push(prompt);
-    return { answer: calls.length === 1 ? 'Tea or catnip?' : 'Both, in separate mugs.' };
+test('all manual coffee topics work offline, avoid immediate repeats and never call a model', () => {
+  let calls = 0;
+  const { office, state, a, b } = setup(() => {
+    calls++;
+    throw Error('offline');
   });
-  a.messages.push({ text: 'secret project details' });
-  const id = office.lounge.start(a.id, b.id, topics[0]);
-  assert.throws(() => office.lounge.start(b.id, a.id, topics[0]), /available/);
-  assert.equal(office.busy(a), false);
-  await settle();
-  assert.equal(calls.length, 2);
-  assert.match(calls[0], /Decisive strategist/);
-  assert.match(calls[1], /Methodical investigator/);
-  assert.match(calls[1], /Tea or catnip/);
-  assert.doesNotMatch(calls.join(''), /secret project details/);
-  assert.equal(state.jobs.length, 0);
-  assert.equal(office.evidence(b.id).length, 0);
-  assert.doesNotMatch(office.prompt({ type: 'chat', brief: 'How are you?' }, a), /catnip/);
-  for (const p of [a, b]) {
-    const group = interactions(state, p.id)[0];
-    assert.equal(group.id, id);
-    assert.equal(group.pending, false);
+  state.quiet = true;
+  a.messages.push({ text: 'private project data' });
+  for (const topic of topics) {
+    office.lounge.start(a.id, b.id, topic);
+    const id = office.lounge.start(a.id, b.id, topic);
+    const last = state.breaks.at(-1);
+    assert.equal(last.id, id);
+    assert.equal(last.source, 'simulated');
+    assert.notEqual(last.lines[2].message, state.breaks.at(-2).lines[2].message);
     assert.deepEqual(
-      group.lines.map((l) => l.from),
-      [a.id, b.id],
+      last.lines.map((l) => l.from),
+      [a.id, b.id, a.id],
+    );
+    assert.doesNotMatch(JSON.stringify(last), /private project data/);
+    assert.ok(
+      !office.prompt({ type: 'chat', brief: 'Update?' }, a).includes(last.lines[2].message),
     );
   }
+  assert.equal(calls, 0);
+  assert.equal(state.jobs.length, 0);
+  assert.equal(office.evidence(b.id).length, 0);
+  assert.equal(office.busy(a), false);
+  assert.deepEqual(interactions(state, a.id, 'fun'), interactions(state, b.id, 'fun'));
 });
 test('fired employees retain their attribution and replacements do not inherit past conversations', () => {
   const { state, office, a, b } = setup();
@@ -104,20 +105,15 @@ test('fired employees retain their attribution and replacements do not inherit p
   assert.ok(!interactions(state, replacement.id).some((g) => g.id === old.id));
   assert.throws(() => office.lounge.start(a.id, b.id, topics[0]), /no longer/);
 });
-test('an interrupted or failed break never fabricates a reply or blocks later work', async () => {
-  const { office, state, a, b } = setup(async () => {
-    throw Error('offline');
-  });
+test('legacy breaks survive reload without resuming model work', () => {
+  const { office, state, a, b } = setup();
   assert.throws(() => office.lounge.start(a.id, a.id, topics[0]));
   assert.throws(() => office.lounge.start(a.id, b.id, 'unapproved topic'));
-  office.lounge.start(a.id, b.id, topics[1]);
-  const copy = structuredClone(state);
-  new Office(copy, () => {}, null);
-  assert.equal(copy.breaks[0].pending, false);
-  await settle();
+  state.breaks.push({ source: 'live', pending: true, lines: [], pair: [a.id, b.id] });
+  new Office(state, () => {}, null);
   assert.equal(state.breaks[0].pending, false);
-  assert.equal(state.breaks[0].lines.length, 0);
-  assert.match(state.breaks[0].error, /interrupted/);
+  assert.match(state.breaks[0].error, /restarted/);
+  assert.equal(state.breaks[0].source, 'live');
 });
 test('a report is tied to the actual recipient, even after a change of VP', async () => {
   const { office, state, a, b } = setup(async () => ({

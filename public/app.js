@@ -176,6 +176,9 @@ let panel = 'chat',
 const timeline = $('#timeline');
 function renderConversations(p) {
   const visible = !!p && panel === 'interactions';
+  form.hidden = visible && filter === 'fun';
+  $('#destination').hidden = form.hidden || !projects().some((project) => project.grants[p?.id]);
+  if (form.hidden) stopVoice();
   const views = $('#views'),
     filters = $('#filters');
   views.innerHTML = p
@@ -212,7 +215,7 @@ function renderConversations(p) {
           day === date(group.updated) ? '' : '<div class="date">' + today(group.updated) + '</div>';
         day = date(group.updated);
         const title = fun
-          ? `<div class="scene-title">${icon('coffee')}${esc(group.title)}<small>${group.source === 'local' ? 'Office banter' : 'Live break'}</small></div>`
+          ? `<div class="scene-title">${icon('coffee')}${esc(group.title)}<small>${group.source === 'live' ? 'Past AI break' : 'Simulated · 0 tokens'}</small></div>`
           : `<button class="scene-title" data-action="job" data-id="${group.id}">${icon('clipboard-list')}<span>${esc(group.title)}</span>${icon('arrow-up-right')}</button>`;
         const lines = group.lines
           .map((line) => {
@@ -257,7 +260,7 @@ function coffee(id) {
   show(
     'Coffee break',
     `<form id="breakForm">
-    <p class="sub">Let ${esc(first(from))} start a lighthearted conversation. Both employees will write a line in their own voice using two GPT-6.3 Astra requests. No task or project details are sent.</p>
+    <p class="sub">Pick a teammate and topic for ${esc(first(from))}. The conversation is randomly simulated on this computer and uses zero model tokens.</p>
     <label>Chat with<select name="to">${options.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
     <label>Topic<select name="topic">${state.topics.map((t) => `<option>${esc(t)}</option>`).join('')}</select></label>
     <div class="row"><button class="primary">${icon('coffee')}Start break</button></div></form>`,
@@ -314,7 +317,6 @@ function renderChat() {
   const destination = $('#destination');
   const previous = history.dataset.agent === selected ? destination.value : '';
   const accessible = projects().filter((project) => project.grants[selected]);
-  destination.hidden = !accessible.length;
   destination.innerHTML =
     '<option value="">Chat · No project</option>' +
     accessible
@@ -1113,7 +1115,7 @@ function preferences() {
     <label class="line">VP can hire<input type="checkbox" id="vpHiring" ${state.requireApproval ? '' : 'checked'}></label>
     <small>Your VP can hire up to three AI employees per request and assign them work. Only you can grant Git access or fire employees.</small>
     <label class="line">Automatic office banter<input type="checkbox" id="banter" ${state.quiet ? '' : 'checked'}></label>
-    <small>Short scripted scenes for idle teammates. No subscription usage. Live coffee breaks only start when you request one.</small>
+    <small>Banter and coffee breaks are simulated locally and use zero model tokens. This switch controls automatic scenes only.</small>
     <label class="line">Read new replies aloud<input type="checkbox" id="autoplay" ${localStorage.autoplay === 'true' ? 'checked' : ''}></label>
     <label>Dictation language<select id="lang"><option value="en-US">English (US)</option><option value="en-PH">English (Philippines)</option><option value="fil-PH">Filipino</option><option value="es-ES">Spanish</option></select></label>
     <p class="sub">Dictation uses your browser’s speech service, which may process audio online. Edit the transcript before sending. On Windows you can also press Win + H in the message box.</p>
@@ -1195,7 +1197,7 @@ function listen() {
   $('#mic').classList.add('live');
 }
 async function send(text, projectId, advice = false) {
-  if (!text.trim() || !current() || working(current())) return;
+  if (form.hidden || !text.trim() || !current() || working(current())) return;
   stopVoice();
   const agent = selected;
   if (panel !== 'chat') setPanel('chat');

@@ -75,13 +75,24 @@ test(
     assert.equal(result.people.length, 3);
     assert.equal(result.breaks.length, 2);
     assert.ok(result.breaks[1].pair.includes(result.id));
+    const simulated = await (
+      await send({
+        action: 'coffee',
+        from: result.id,
+        to: result.people[0].id,
+        topic: result.topics[0],
+      })
+    ).json();
+    assert.equal(simulated.breaks.at(-1).source, 'simulated');
+    assert.equal(simulated.breaks.at(-1).lines.length, 3);
+    assert.equal(simulated.jobs.length, 0);
     await send({ action: 'quiet', quiet: true });
     await send({ action: 'hiring', enabled: false });
     await stop();
     await boot();
     const saved = await (await fetch(base + '/state')).json();
     assert.equal(saved.people[2].name, 'Robin');
-    assert.deepEqual(saved.breaks, result.breaks);
+    assert.deepEqual(saved.breaks, simulated.breaks);
     assert.equal(saved.quiet, true);
     assert.equal(saved.requireApproval, true);
     const fired = await (await send({ action: 'fire', id: result.id })).json();

@@ -1351,6 +1351,7 @@ dialog:has(.patch) {
 }
 #views:empty,
 #filters:empty,
+#composer[hidden],
 #quick[hidden] {
   display: none;
 }
