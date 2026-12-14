@@ -2,7 +2,43 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as settle } from 'node:timers/promises';
 import { Office, newOffice } from './office.js';
-import { rooms, planFor, plans, lookFor, gallery } from './public/floors.js';
+import { rooms, planFor, plans, lookFor, gallery, walkers } from './public/floors.js';
+
+test('idle employees meet across floors, step aside for work, and share only approved lessons', () => {
+  const s = newOffice(),
+    [a, b] = s.people;
+  const office = new Office(
+    s,
+    () => {},
+    () => {
+      throw Error('no model on breaks');
+    },
+  );
+  const task = {
+    type: 'task',
+    id: 'example',
+    agent: a.id,
+    learn: true,
+    status: 'accepted',
+    lesson: 'Test edge cases first.',
+  };
+  s.jobs.push(task);
+  const room = rooms(s.people)[0],
+    desks = plans[0].desks;
+  const visit = office.lounge.stroll(room.name, 1);
+  assert.deepEqual(visit.tip, { from: a.id, to: b.id, job: task.id });
+  assert.equal(office.lounge.stroll(room.name, 1), undefined);
+  const meet = walkers(room, desks, [a, b], visit, visit.time + 8000);
+  assert.equal(meet.length, 2);
+  assert.equal(meet.filter((w) => w.talking).length, 1);
+  assert.equal(meet.filter((w) => w.guest).length, 1);
+  assert.deepEqual(walkers(room, desks, [b], visit, visit.time + 8000), []);
+  assert.ok(walkers(room, desks, [a, b], visit, visit.time + 2000).every((w) => w.walking));
+  assert.equal(office.busy(a), false);
+  visit.time -= 181000;
+  s.quiet = true;
+  assert.equal(office.lounge.stroll(room.name, 1), undefined);
+});
 
 test('floor looks are distinct, survive reload and shuffle without moving anybody', () => {
   const state = newOffice();

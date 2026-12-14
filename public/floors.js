@@ -106,6 +106,53 @@ export function defaultTeam(p) {
   return groups.find(([, match]) => match.test(p.role))?.[0] || 'Operations';
 }
 
+// Follow the gaps between desks, then meet in the center aisle. Time drives both the sprite and its button.
+export function walkers(room, desks, available, visit, now) {
+  if (!room || !available.length) return [];
+  const here = available.filter((p) => room.people.some((q) => q.id === p.id));
+  if (!here.length) return [];
+  const age = now - (visit?.time ?? 0);
+  const social = visit?.walk && age >= 0 && age < 18000;
+  if (social && (visit.walk.team !== room.name || visit.walk.number !== room.number)) return [];
+  const tick = now + room.floor * 8537;
+  const elapsed = social ? age : tick % 36000;
+  if (elapsed >= 18000) return [];
+  const group = social
+    ? visit.pair.map((id) => available.find((p) => p.id === id))
+    : [here[Math.floor(tick / 36000) % here.length]];
+  if (group.some((p) => !p)) return [];
+  const t = Math.min(1, elapsed / 6000, (18000 - elapsed) / 6000);
+  const line = (a, b, n) => Math.round(a + (b - a) * Math.min(1, Math.max(0, n)));
+  const meeting = social ? 280 : 150 + ((Math.floor(tick / 36000) + room.floor) % 3) * 122;
+  const aisle = room.people.length < 3 ? 220 : 211;
+  const start = group
+    .map((p) => {
+      const seat = room.people.findIndex((m) => m.id === p.id);
+      if (seat < 0) return { p, x: 540, y: aisle, exit: 524, guest: true };
+      const [x, y] = desks[seat];
+      return {
+        p,
+        x: x - 14,
+        y: y - 3,
+        exit: Math.min(528, Math.max(32, x + (x < meeting ? 67 : -67))),
+      };
+    })
+    .sort((a, b) => a.x - b.x);
+  return start.map(({ p, x, y, exit, guest }, i) => {
+    const target = meeting + (social ? (i ? 42 : -42) : 0);
+    const pos = t < 0.25 ? line(x, exit, t * 4) : line(exit, target, (t - 0.52) / 0.48);
+    return {
+      p,
+      guest,
+      x: pos,
+      y: line(y, aisle, (t - 0.25) / 0.27),
+      walking: t < 1,
+      facing: t === 1 ? i === 0 : pos < target,
+      talking: social && t === 1 && Math.floor((elapsed - 6000) / 2000) % 2 === i,
+    };
+  });
+}
+
 export function rooms(people) {
   const teams = new Map();
   for (const p of people) {

@@ -26,6 +26,26 @@ export function tips(job) {
   return contributions(job).filter((n) => n.lesson);
 }
 
+// Walks store a reference, never a second copy of a lesson. Recheck its scope at use time.
+export function sharedTip(state, job, from, to) {
+  if (
+    !job ||
+    job.status !== 'accepted' ||
+    !job.learn ||
+    job.memoryOff ||
+    job.solo ||
+    job.git?.reversal ||
+    from === to
+  )
+    return;
+  const project = state.projects?.find((p) => p.id === job.projectId);
+  for (const id of [from, to]) {
+    if (!state.people.some((p) => p.id === id && !p.fired)) return;
+    if (job.projectId && (!project?.grants[id] || project.blocked?.includes(id))) return;
+  }
+  return tips(job).find((t) => t.from === from)?.lesson;
+}
+
 // Only actual participants form a connection. Collapse repeated exchanges within one assignment.
 function partners(past, id, jobs) {
   const peers = new Map();
@@ -68,6 +88,11 @@ export function experience(state, job, person) {
   if (!active.has(person.id)) return result;
   const jobs = new Map(state.jobs.map((j) => [j.id, j]));
   const query = terms(job.brief + ' ' + (job.consult?.question || ''));
+  const learned = new Set(
+    (state.breaks || [])
+      .filter((e) => e.tip && e.tip.to === person.id)
+      .map((e) => e.tip.job + ':' + e.tip.from),
+  );
   const overlap = (text) => [...terms(text)].filter((word) => query.has(word)).length;
   const related = [],
     pairs = new Map();
@@ -107,7 +132,12 @@ export function experience(state, job, person) {
         const rank = score + overlap(note.lesson);
         if (rank)
           related.push({
-            score: rank + (peers.has(note.from) ? 0.5 : 0),
+            score:
+              rank +
+              (peers.has(note.from) ? 0.5 : 0) +
+              (!past.memoryOff && !past.git?.reversal && learned.has(past.id + ':' + note.from)
+                ? 1
+                : 0),
             time,
             lesson: note.lesson,
           });

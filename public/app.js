@@ -1,6 +1,6 @@
 import { interactions } from '/interactions.js';
-import { contributions, tips } from '/learning.js';
-import { rooms, plans, planFor, lookFor, prints, pets } from './floors.js';
+import { contributions, tips, sharedTip } from '/learning.js';
+import { rooms, plans, planFor, lookFor, prints, pets, walkers } from './floors.js';
 import { responsibility } from './positions.js';
 import { periods, productivity, scopedTasks } from './productivity.js';
 import { marked } from '/marked.js';
@@ -146,17 +146,54 @@ function card(p, profile = false) {
 function roomPeople() {
   return (layout[page]?.people || []).map((p) => ({ ...p, working: !!working(p) }));
 }
+const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function paint() {
-  if (state)
-    drawRoom(
-      $('#scene'),
-      roomPeople(),
-      selected,
-      frame++,
-      layout[page]?.floor,
-      planFor(state, layout[page]),
-      lookFor(state, layout[page]),
+  if (!state) return;
+  const room = layout[page],
+    style = planFor(state, room),
+    desks = plans[style].desks;
+  const idle = live().filter(
+    (p) =>
+      !working(p) &&
+      !state.jobs.some((j) => j.status === 'queued' && (j.consult?.agent || j.agent) === p.id),
+  );
+  const moving =
+    lessMotion.matches || state.quiet
+      ? []
+      : walkers(
+          room,
+          desks,
+          idle,
+          state.breaks.findLast((e) => e.walk),
+          Date.now(),
+        );
+  const labels = $('#labels');
+  const visitor = moving.find((w) => w.guest)?.p;
+  const guest = labels.querySelector('.guest');
+  if (guest && guest.dataset.id !== visitor?.id) guest.remove();
+  if (visitor && guest?.dataset.id !== visitor.id)
+    labels.insertAdjacentHTML(
+      'beforeend',
+      button('select', first(visitor).slice(0, 12), '', visitor.id, 'guest'),
     );
+  for (const node of labels.querySelectorAll('[data-action="select"]')) {
+    const w = moving.find((w) => w.p.id === node.dataset.id);
+    const desk = desks[room?.people.findIndex((p) => p.id === node.dataset.id)];
+    if (!desk && !w) continue;
+    node.style.left = (w ? Math.max(46, Math.min(514, w.x)) : desk[0] - 14) / 5.6 + '%';
+    node.style.top = (w ? w.y - 76 : desk[1] - 64) / 3.5 + '%';
+    node.style.zIndex = w ? '2' : '';
+  }
+  drawRoom(
+    $('#scene'),
+    roomPeople(),
+    selected,
+    frame++,
+    layout[page]?.floor,
+    planFor(state, layout[page]),
+    lookFor(state, layout[page]),
+    moving,
+  );
 }
 function renderRoom() {
   const people = roomPeople(),
@@ -243,6 +280,8 @@ function renderConversations(p) {
         const title = fun
           ? `<div class="scene-title">${icon('coffee')}${esc(group.title)}<small>${group.source === 'live' ? 'Past AI break' : 'Simulated · 0 tokens'}</small></div>`
           : `<button class="scene-title" data-action="job" data-id="${group.id}">${icon('clipboard-list')}<span>${esc(group.title)}</span>${icon('arrow-up-right')}</button>`;
+        const tip =
+          group.tip && sharedTip(state, getJob(group.tip.job), group.tip.from, group.tip.to);
         const lines = group.lines
           .map((line) => {
             const author = person(line.from);
@@ -260,7 +299,7 @@ function renderConversations(p) {
           .join('');
         return (
           stamp +
-          `<article class="scene ${fun ? 'fun' : ''}">${title}${lines}
+          `<article class="scene ${fun ? 'fun' : ''}">${title}${tip ? '<p class="insight">' + icon('book-open') + esc(tip) + '</p>' : ''}${lines}
       ${fun && group.story ? `<a target="_blank" rel="noopener noreferrer" href="${esc(group.story.url)}">${esc(group.story.source)} · ${date(group.story.published)}</a>` : ''}
       ${group.pending ? '<p class="busy">On a coffee break…</p>' : ''}
       ${group.error ? '<p>' + esc(group.error) + '</p>' : ''}</article>`
@@ -1974,10 +2013,25 @@ avatar($('.owner'), 4);
 new ResizeObserver(() =>
   document.documentElement.style.setProperty('--height', $('#workspace').offsetHeight + 'px'),
 ).observe($('#workspace'));
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+if (!lessMotion.matches)
   setInterval(() => {
     if (!document.hidden) paint();
   }, 150);
+setInterval(() => {
+  const room = layout[page];
+  if (
+    !room ||
+    !state ||
+    state.quiet ||
+    document.hidden ||
+    dialog.open ||
+    live().length < 2 ||
+    Date.now() - (state.breaks.findLast((e) => e.walk)?.time || 0) < 180000
+  )
+    return;
+  if (room.people.some((p) => !working(p)))
+    update({ action: 'stroll', team: room.name, number: room.number }).catch(() => {});
+}, 12000);
 setInterval(() => {
   if (
     state &&

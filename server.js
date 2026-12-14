@@ -54,6 +54,9 @@ function dispatch(d) {
     case 'banter':
       if (office.lounge.automatic()) save();
       return;
+    case 'stroll':
+      if (office.lounge.stroll(d.team,d.number)) save();
+      return;
     case 'quiet':
       state.quiet = d.quiet === true;
       save();

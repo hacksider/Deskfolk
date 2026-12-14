@@ -815,6 +815,33 @@ function commonSpace(style, theme, frame, look) {
   mug(435, 260, theme[4]);
   plant(480, 307, 1.1, true);
 }
+function walker({ p, x, y, walking, facing, talking }, frame) {
+  const step = walking ? Math.round(Math.sin(frame * 1.55) * 4) : 0;
+  oval(x, y, 18, 4, '#40244759');
+  at(
+    x,
+    y - 72 - (walking ? Math.abs(step) % 3 : 0),
+    () => {
+      for (const side of [-1, 1]) {
+        const dx = side * (6 + step);
+        box(dx - 4, 57, 9, 12, '#484065');
+        round(dx - 4, 67, 11, 5, ink);
+        r(dx - 2, 67, 8, 2, '#ffe9c2');
+        round(side * 17 - 3, 45, 7, 12 + side * step, ink);
+        round(side * 17 - 2, 52 + side * step, 5, 5, skins[p.look % skins.length][0]);
+      }
+      at(-22, 0, () => person(p.look, frame % 39 === 1), 2);
+      if (talking) {
+        round(19, 4, 23, 15, ink, 4);
+        round(20, 5, 21, 13, '#fffbed', 3);
+        r(22, 17, 4, 4, '#fffbed');
+        for (let i = 0; i < 3; i++)
+          r(23 + 6 * i, 11 - Number((frame + i) % 4 === 0) * 2, 3, 3, ink);
+      }
+    },
+    facing ? 1 : -1,
+  );
+}
 let room, roomTheme;
 export function drawRoom(
   canvas,
@@ -824,6 +851,7 @@ export function drawRoom(
   level = 1,
   style = 0,
   look = lookFor({}, { floor: level }),
+  moving = [],
 ) {
   const theme = themes[look.palette];
   const key = JSON.stringify([style, level, look]);
@@ -846,7 +874,11 @@ export function drawRoom(
   }
   resident(look, frame, people.length >= 3);
   const count = people.length < 3 ? 3 : 6;
-  for (let i = 0; i < count; i++)
-    desk(...plans[style].desks[i], people[i], people[i]?.id === selected, frame);
+  const walkingIds = new Set(moving.map((w) => w.p.id));
+  for (let i = 0; i < count; i++) {
+    const occupant = walkingIds.has(people[i]?.id) ? null : people[i];
+    desk(...plans[style].desks[i], occupant, occupant?.id === selected, frame);
+  }
   if (people.length >= 3 && people.length < 5) plant(55, 280, 1.2, true);
+  for (const w of moving) walker(w, frame);
 }

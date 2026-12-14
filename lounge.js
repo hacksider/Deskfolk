@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { fresh } from './news.js';
+import { sharedTip } from './learning.js';
+import { rooms } from './public/floors.js';
 
 const hobbies = [
   ['street photography', 'I caught a reflection of the skyline in a puddle.', 'a photo walk'],
@@ -311,6 +313,55 @@ export class Lounge {
   }
   line(record, from, to, message) {
     record.lines.push({ from: from.id, to: to.id, message, time: Date.now() });
+  }
+  stroll(team, number) {
+    if (
+      this.office.state.quiet ||
+      Date.now() - (this.entries.findLast((e) => e.walk)?.time ?? 0) < 180000
+    )
+      return;
+    const room = rooms(this.office.state.people).find(
+      (r) => r.name === team && r.number === number,
+    );
+    if (!room) return;
+    const idle = this.idle().filter(
+      (p) =>
+        !this.office.state.jobs.some(
+          (j) => j.status === 'queued' && (j.consult?.agent || j.agent) === p.id,
+        ),
+    );
+    const here = idle.filter((p) => room.people.includes(p));
+    if (!here.length || idle.length < 2) return;
+    const a = pick(here),
+      b = pick((here.length > 1 ? here : idle).filter((p) => p !== a));
+    let entry;
+    for (const [teacher, learner] of [
+      [a, b],
+      [b, a],
+    ]) {
+      const job = this.office.state.jobs.find(
+        (j) =>
+          sharedTip(this.office.state, j, teacher.id, learner.id) &&
+          !this.entries.some(
+            (e) => e.tip?.job === j.id && e.tip.to === learner.id && e.tip.from === teacher.id,
+          ),
+      );
+      if (!job) continue;
+      entry = this.create(teacher, learner, 'A tip on the way to coffee', 'local');
+      entry.tip = { job: job.id, from: teacher.id, to: learner.id };
+      this.line(entry, teacher, learner, 'I found a trick worth passing on. Want to try it?');
+      this.line(
+        entry,
+        learner,
+        teacher,
+        'I’ll give it a try on a similar task and see how it goes.',
+      );
+      this.line(entry, teacher, learner, 'Tell me what you’d change. I’m still refining it.');
+      break;
+    }
+    entry ??= this.chat(a, b, hobbyTopic, 'local');
+    entry.walk = { team, number };
+    return entry;
   }
   automatic(newcomer) {
     if (this.office.state.quiet) return;
