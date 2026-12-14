@@ -2,7 +2,37 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as settle } from 'node:timers/promises';
 import { Office, newOffice } from './office.js';
-import { rooms, planFor, plans } from './public/floors.js';
+import { rooms, planFor, plans, lookFor, gallery } from './public/floors.js';
+
+test('floor looks are distinct, survive reload and shuffle without moving anybody', () => {
+  const state = newOffice();
+  const office = new Office(state, () => {}, null);
+  for (const role of ['Software Engineer', 'Designer'])
+    office.hire({ name: role, role, trait: 'Warm', method: 'Careful' });
+  const floors = rooms(state.people);
+  const looks = floors.map((room) => lookFor(state, room));
+  for (const key of ['scene', 'palette', 'wall', 'sky', 'finish', 'lounge'])
+    assert.equal(new Set(looks.map((l) => l[key])).size, 4);
+  for (const prop of ['P', 'A'])
+    assert.equal(new Set(gallery.map((order) => order.indexOf(prop))).size, 4);
+  const copy = JSON.parse(JSON.stringify(state));
+  new Office(copy, () => {}, null);
+  assert.deepEqual(
+    looks,
+    floors.map((room) => lookFor(copy, room)),
+  );
+  office.decorate(floors[0].name);
+  const changed = lookFor(state, floors[0]);
+  assert.notEqual(changed.scene, looks[0].scene);
+  assert.notEqual(changed.wall, looks[0].wall);
+  assert.deepEqual(
+    looks.slice(1),
+    floors.slice(1).map((room) => lookFor(state, room)),
+  );
+  assert.deepEqual(copy.people, state.people);
+  assert.equal(state.jobs.length, 0);
+  assert.throws(() => office.decorate('Unknown'));
+});
 
 test('room plans keep all six desks in bounds and delegated arrangements persist locally', () => {
   const state = newOffice(),

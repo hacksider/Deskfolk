@@ -82,6 +82,8 @@ function dispatch(d) {
       return office.rename(d.id, d.name);
     case 'arrange':
       return office.arrange(d.team, d.plan, d.agent);
+    case 'shuffleDecor':
+      return office.decorate(d.team);
     case 'start':
       return office.start(d.agent, d.type, d.brief, d.subject, 'You', null, {
         depends: d.depends,

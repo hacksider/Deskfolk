@@ -2,9 +2,9 @@ import { TaskBoard, worker, pending } from './coordination.js';
 import { Projects } from './projects.js';
 import { Lounge } from './lounge.js';
 import { briefing, periods } from './public/productivity.js';
-import { defaultTeam, plans, planFor, rooms } from './public/floors.js';
+import { defaultTeam, plans, planFor, rooms, prints, gallery } from './public/floors.js';
 import { experience, tips } from './learning.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomInt } from 'node:crypto';
 import { dispatchReviews } from './deliveries.js';
 
 const greeting = (text, extra = {}) => ({ text, time: Date.now(), ...extra });
@@ -102,6 +102,7 @@ export class Office {
     this.ask = ask;
     this.managed = managed;
     for (const p of state.people) p.team ??= defaultTeam(p);
+    this.decorate();
     this.projects = new Projects(this);
     this.board = new TaskBoard(this);
     for (const project of this.projects.items) this.projects.restoreAccess(project);
@@ -206,6 +207,7 @@ export class Office {
     this.lounge.introduce(p);
     this.state.nextLook++;
     this.state.people.push(p);
+    this.decorate();
     p.messages.push(
       greeting(
         'Hi, I’m ' +
@@ -235,6 +237,48 @@ export class Office {
         ),
       );
     this.lounge.automatic(p);
+  }
+  decorate(shuffle) {
+    const teams = [...new Set(rooms(this.state.people).map((r) => r.name))];
+    if (shuffle !== undefined) check(teams.includes(shuffle), 'Select an active team.');
+    const saved = (this.state.decor ??= []);
+    for (const team of teams) {
+      const old = saved.find((x) => x.team === team);
+      if (old && team !== shuffle) continue;
+      const others = saved.filter((x) => x.team !== team && teams.includes(x.team));
+      // Prefer unused variants and avoid matching either neighboring floor after a shuffle.
+      const pick = (key, count) => {
+        const scores = Array.from({ length: count }, (_, value) => {
+          if (value === old?.[key]) return Infinity;
+          return others.reduce(
+            (score, item) =>
+              score +
+              (item[key] === value
+                ? Math.abs(teams.indexOf(item.team) - teams.indexOf(team)) === 1
+                  ? count + 1
+                  : 1
+                : 0),
+            0,
+          );
+        });
+        const best = Math.min(...scores);
+        const choices = scores.flatMap((score, i) => (score === best ? [i] : []));
+        return choices[randomInt(choices.length)];
+      };
+      const decor = {
+        team,
+        seed: randomInt(1, 10000000),
+        scene: pick('scene', prints.length),
+        wall: pick('wall', gallery.length),
+        palette: pick('palette', 8),
+        finish: pick('finish', 6),
+        lounge: pick('lounge', 4),
+        sky: pick('sky', 5),
+      };
+      if (old) Object.assign(old, decor);
+      else saved.push(decor);
+    }
+    if (shuffle !== undefined) this.save();
   }
   arrange(team, plan, agent) {
     const room = rooms(this.state.people).find((r) => r.name === team);
@@ -292,6 +336,7 @@ export class Office {
       p.placedBy = by.name;
       changes.push(p.name + ' → ' + team);
     }
+    this.decorate();
     return changes.join(' · ');
   }
   dispatchPlan(chief, job, { hires = [], plan = [], placements = [], organizer }) {

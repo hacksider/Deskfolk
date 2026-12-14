@@ -53,6 +53,34 @@ export function planFor(state, room) {
   const saved = state.layouts?.find((x) => x.team === room?.name);
   return saved?.plan ?? ((room?.floor || 1) - 1) % plans.length;
 }
+
+export const prints = [
+  'Alpine sunset',
+  'Moonlit harbor',
+  'Sunflowers',
+  'Red canyon',
+  'Forest lake',
+  'City lights',
+  'Sailboats',
+  'Hot air balloons',
+];
+// Left-to-right wall modules. Each arrangement moves the print and the water station.
+export const gallery = ['AWWP', 'WPAW', 'PWWA', 'WAPW'];
+
+export function lookFor(state, room) {
+  const saved = state.decor?.find((x) => x.team === room?.name);
+  const offset = (room?.number || 1) - 1;
+  const n = (room?.floor || 1) - 1;
+  return {
+    seed: (saved?.seed ?? n + 11) + offset * 1031,
+    palette: ((saved?.palette ?? n) + offset) % 8,
+    scene: ((saved?.scene ?? n) + offset * 3) % prints.length,
+    wall: ((saved?.wall ?? n) + offset) % gallery.length,
+    finish: ((saved?.finish ?? n) + offset) % 6,
+    lounge: ((saved?.lounge ?? n) + offset) % 4,
+    sky: ((saved?.sky ?? n) + offset) % 5,
+  };
+}
 export function defaultTeam(p) {
   if (p.kind === 'vp') return 'Leadership';
   if (p.kind === 'bsa') return 'Product';

@@ -1,6 +1,6 @@
 import { interactions } from '/interactions.js';
 import { contributions, tips } from '/learning.js';
-import { rooms, plans, planFor } from './floors.js';
+import { rooms, plans, planFor, lookFor, prints } from './floors.js';
 import { responsibility } from './positions.js';
 import { periods, productivity, scopedTasks } from './productivity.js';
 import { marked } from '/marked.js';
@@ -155,6 +155,7 @@ function paint() {
       frame++,
       layout[page]?.floor,
       planFor(state, layout[page]),
+      lookFor(state, layout[page]),
     );
 }
 function renderRoom() {
@@ -174,7 +175,9 @@ function renderRoom() {
     : '';
   $('#scene').setAttribute(
     'aria-label',
-    room ? 'Pixel art office · ' + room.title : 'Pixel art office',
+    room
+      ? 'Pixel art office · ' + room.title + ' · ' + prints[lookFor(state, room).scene]
+      : 'Pixel art office',
   );
   $('#labels').innerHTML = plans[planFor(state, room)].desks
     .map(([x, y], i) => {
@@ -508,7 +511,14 @@ function changeLayout() {
     by = state.layouts?.find((x) => x.team === room.name)?.by;
   show(
     'Arrange ' + room.name,
-    '<p class="sub">Current layout · ' +
+    '<div class="insight">' +
+      icon('palette') +
+      '<div><b>' +
+      prints[lookFor(state, room).scene] +
+      '</b><p>Change the artwork, windows, floors and lounge. Everyone keeps their desk.</p>' +
+      button('shuffleDecor', 'Shuffle look', 'shuffle', '', 'outline') +
+      '</div></div>' +
+      '<p class="sub">Current layout · ' +
       plans[current].name +
       (by ? ' · Chosen by ' + esc(label(by)) : '') +
       '</p>' +
@@ -1896,6 +1906,10 @@ async function act(action, id) {
       break;
     case 'applyLayout':
       await update({ action: 'arrange', team: layout[page].name, plan: Number(id) });
+      dialog.close();
+      break;
+    case 'shuffleDecor':
+      await update({ action: 'shuffleDecor', team: layout[page].name });
       dialog.close();
       break;
     case 'expand':

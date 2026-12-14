@@ -1,4 +1,4 @@
-import { plans } from './floors.js';
+import { plans, gallery, lookFor } from './floors.js';
 // Original sprites and room tiles. All drawing happens on an integer pixel grid.
 const ink = '#382741',
   wood = '#955047',
@@ -197,23 +197,36 @@ function plant(x, y, s = 1, flower = false) {
     Math.round(36 * s),
   );
 }
-function windowPane(x) {
+const skies = [
+  ['#80cefa', '#9fc3e6', '#c3dff4', '#fffceb'],
+  ['#ffa881', '#b78099', '#ffdea3', '#fff1c7'],
+  ['#393b77', '#404374', '#ffdf87', '#907caf'],
+  ['#5ed6cc', '#6194a7', '#bdeed7', '#fffceb'],
+  ['#b699ec', '#9083be', '#ffcebd', '#fee1ea'],
+];
+function windowPane(x, sky) {
   at(x, 0, () => {
     box(-2, -3, 108, 67, '#d59169', '#905247', 2);
-    box(1, -2, 102, 64, '#80cefa', '#6f4860', 2);
-    for (let y = 3; y < 55; y += 6) r(3, y, 98, 6, 'rgba(255,255,255,' + y / 75 + ')');
+    const [air, city, lights, cloud] = skies[sky];
+    box(1, -2, 102, 64, air, '#6f4860', 2);
+    for (let y = 3; y < 55; y += 6)
+      r(3, y, 98, 6, 'rgba(255,255,255,' + y / (sky === 2 ? 340 : 90) + ')');
     for (let i = 0; i < 7; i++) {
+      if (sky === 2) {
+        r(5 + rand(90), 13 + rand(22), 2, 2, '#fff6de');
+        continue;
+      }
       const a = 8 + rand(69),
         b = 7 + rand(25);
-      r(a, b, 20, 3, '#fffceb');
-      r(a + 4, b - 3, 11, 4, '#fffceb');
-      r(a + 6, b - 5, 5, 3, '#fffceb');
+      r(a, b, 20, 3, cloud);
+      r(a + 4, b - 3, 11, 4, cloud);
+      r(a + 6, b - 5, 5, 3, cloud);
     }
     for (let i = 3; i < 99; i += 10) {
       const h = 9 + rand(22);
-      r(i, 59 - h, 8, h, '#9fc3e6');
-      r(i + 2, 56 - h, 4, 4, '#9fc3e6');
-      for (let j = 61 - h; j < 55; j += 4) r(i + 1, j, 5, 2, '#c3dff4');
+      r(i, 59 - h, 8, h, city);
+      r(i + 2, 56 - h, 4, 4, city);
+      for (let j = 61 - h; j < 55; j += 4) r(i + 1, j, 5, 2, lights);
     }
     for (let i = 5; i < 100; i += 6) {
       oval(i, 54, 5, rand(7) + 2, '#72b598');
@@ -276,55 +289,198 @@ const themes = [
   ['#ddccf6', '#c3aee9', '#eee4ff', '#805eb1', '#b599dc'],
   ['#b8d3f2', '#9cb9e6', '#d9eaff', '#456bb1', '#799edf'],
   ['#f5c1bd', '#e7a39e', '#ffdfce', '#aa5363', '#e7898f'],
+  ['#f9e397', '#e2b459', '#fff0c0', '#966036', '#df9050'],
+  ['#accaca', '#8ba4ae', '#e9f1d6', '#35665e', '#6fb489'],
+  ['#e7bcce', '#c495b0', '#fff2ef', '#733d67', '#ce80b2'],
 ];
-function wall(theme) {
-  r(0, 0, 400, 90, theme[0]);
-  for (let i = 0; i < 400; i += 24) {
-    r(i, 0, 1, 76, theme[1]);
-    r(i + 1, 0, 1, 76, theme[2]);
+function painting(x, scene, theme) {
+  at(x, 10, () => {
+    r(-7, 0, 86, 51, '#42244035');
+    box(-7, -6, 86, 54, '#ffdd9f', ink, 2);
+    box(-4, -3, 80, 48, '#fff4d8', wood, 1);
+    r(
+      0,
+      0,
+      72,
+      42,
+      ['#8f91e8', '#323068', '#66bdd4', '#ffaf74', '#97e2de', '#563b88', '#77c7eb', '#81ccf5'][
+        scene
+      ],
+    );
+    if (scene === 0 || scene === 3 || scene === 4) {
+      const desert = scene === 3,
+        lake = scene === 4;
+      r(0, 11, 72, 31, lake ? '#ffefb6' : desert ? '#ff8659' : '#ffb69f');
+      oval(desert ? 19 : 51, 14, 8, 8, '#ffec9a');
+      for (let i = 0; i < 72; i++) {
+        const h = desert
+          ? i > 29 && i < 53
+            ? 20
+            : i > 24 && i < 62
+              ? 14
+              : 8
+          : Math.max(
+              4,
+              22 - Math.floor(Math.abs(i - 21) * 0.84),
+              16 - Math.floor(Math.abs(i - 60) * 0.74),
+            );
+        r(i, 32 - h, 1, h, lake ? '#4a939b' : desert ? '#c95342' : '#855493');
+        if (!lake && !desert && h > 17) r(i, 32 - h, 1, Math.floor((h - 15) / 2), '#fff4e2');
+        r(
+          i,
+          29 - Math.floor(4 * Math.cos(i / 9)),
+          1,
+          9,
+          lake ? '#26567d' : desert ? '#8e383a' : '#483877',
+        );
+      }
+      r(0, 32, 72, 10, lake ? '#46baba' : desert ? '#ed9957' : '#574483');
+      for (let i = 0; i < 15; i++) r(rand(66), 33 + rand(8), rand(5) + 1, 1, '#ffeaa282');
+      if (desert) {
+        for (const a of [8, 60]) {
+          r(a, 18, 4, 24, '#543249');
+          r(a - 5, 23, 3, 8, '#543249');
+          r(a - 4, 28, 13, 3, '#543249');
+          r(a + 6, 20, 3, 10, '#543249');
+        }
+      } else if (lake)
+        for (const a of [6, 16, 56, 64]) {
+          for (let j = 0; j < 5; j++) r(a - j - 1, 16 + j * 3, 3 + j * 2, 4, '#164c4a');
+          r(a, 27, 2, 9, '#164c4a');
+        }
+    } else if (scene === 1 || scene === 5) {
+      for (let i = 0; i < 24; i++) r(1 + rand(69), rand(21), 1 + rand(2), 1, '#ffe8c4');
+      oval(50, 11, 8, 8, '#fff4b4');
+      oval(47, 8, 7, 7, scene === 1 ? '#323068' : '#563b88');
+      r(0, 26, 72, 16, '#2378a5');
+      for (let i = 0; i < 10; i++) r(49 - rand(9), 26 + i * 2, 5 + rand(8), 1, '#ffdb88');
+      if (scene === 1) {
+        for (let i = 0; i < 31; i++) r(i, 30 + Math.floor(i / 4), 1, 12, '#1d3351');
+        r(9, 11, 8, 23, '#fff0cd');
+        r(9, 19, 8, 6, '#eb6751');
+        r(7, 10, 12, 3, '#1d223d');
+        r(10, 6, 6, 4, '#ffe564');
+        r(8, 4, 10, 2, '#ef7956');
+        for (let i = 0; i < 26; i++)
+          r(16 + i, 8 - Math.floor(i / 7), 1, 1 + Math.floor(i / 3), '#fff69973');
+      } else
+        for (let i = 0; i < 72; i += 8) {
+          const y = 11 + rand(17);
+          r(i, y, 8, 42 - y, i % 3 ? '#22244a' : '#312858');
+          for (let j = y + 2; j < 40; j += 4)
+            for (const a of [1, 5]) if (rand(3)) r(i + a, j, 2, 2, rand(2) ? '#fe9683' : '#6be3ee');
+        }
+    } else if (scene === 2) {
+      r(0, 30, 72, 12, '#28715e');
+      for (const [a, b] of [
+        [13, 15],
+        [55, 14],
+        [33, 25],
+        [58, 32],
+      ]) {
+        r(a - 1, b, 3, 42 - b, '#265d53');
+        oval(a - 5, Math.min(39, b + 8), 5, 2, '#509352');
+        for (const [dx, dy] of [
+          [6, 0],
+          [4, -4],
+          [0, -6],
+          [-4, -4],
+          [-6, 0],
+          [-4, 4],
+          [0, 6],
+          [4, 4],
+        ])
+          oval(a + dx, b + dy, 3, 3, '#ffd236');
+        oval(a, b, 5, 5, '#713734');
+        r(a - 3, b - 3, 5, 2, '#b86828');
+      }
+    } else if (scene === 6) {
+      oval(14, 11, 7, 7, '#fff2a0');
+      r(0, 22, 72, 20, '#2373a0');
+      for (let i = 0; i < 40; i++) r(rand(67), 22 + rand(20), 5, 1, '#6edce1');
+      for (const [a, b, h] of [
+        [46, 34, 26],
+        [20, 29, 13],
+      ]) {
+        for (let i = 0; i < h; i++)
+          r(
+            a - Math.floor(i / 2),
+            b - h + i,
+            1 + Math.floor(i * 0.87),
+            1,
+            i % 6 === 0 ? '#ffd6a6' : '#fff2d1',
+          );
+        r(a, b - h - 1, 2, h + 1, ink);
+        round(a - 10, b, 22, 5, '#c34f42');
+      }
+    } else {
+      for (let i = 0; i < 8; i++) oval(8 + rand(56), 6 + rand(30), 8, 3, '#fff2da');
+      for (const [a, b, c] of [
+        [17, 12, '#dc4b66'],
+        [50, 22, '#7950b5'],
+      ]) {
+        oval(a, b, 10, 10, c);
+        oval(a, b, 5, 10, '#ffbb41');
+        r(a - 2, b - 10, 4, 20, c);
+        r(a - 4, b + 9, 1, 5, ink);
+        r(a + 4, b + 9, 1, 5, ink);
+        box(a - 4, b + 13, 9, 5, wood);
+      }
+    }
+    shelf(-10, 50, 92);
+    plant(-7, 50, 0.6, scene % 2 === 0);
+    books(63, 50, 3);
+  });
+}
+function wall(theme, look, windows) {
+  r(0, 0, 560, 86, theme[0]);
+  for (let x = 0; x < 560; x += 16 + look.palette * 2) {
+    r(x, 0, 1, 76, theme[1]);
+    r(x + 1, 0, 1, 76, theme[2]);
+    if (look.palette % 2) for (let y = 8; y < 64; y += 15) round(x + 7, y, 5, 5, theme[1], 1);
   }
-  r(0, 66, 400, 19, '#cf8564');
-  r(0, 68, 400, 2, '#ffe09f');
-  r(0, 72, 400, 2, '#9b5750');
-  r(0, 81, 400, 5, '#89494a');
-  for (let x = 0; x < 400; x += 9) r(x, 74, 1, 7, '#ad634e');
-  windowPane(27);
-  windowPane(268);
-  // A framed mountain print
-  box(169, 13, 62, 39, '#fff2cb', '#713d42', 2);
-  r(173, 17, 54, 31, '#948be1');
-  r(173, 24, 54, 23, '#f7a39b');
-  oval(211, 29, 7, 7, '#ffe493');
-  for (let i = 0; i < 54; i++) {
-    const h = Math.round(19 - Math.abs(14 - i) * 0.6);
-    r(i + 173, 48 - h, 1, h, '#86508e');
-    const h2 = Math.round(15 - Math.abs(39 - i) * 0.54);
-    r(i + 173, 48 - h2, 1, h2, '#563b75');
-  }
-  shelf(163, 54, 74);
-  plant(169, 54, 0.62);
-  books(212, 54, 4);
-  oval(149, 25, 12, 12, '#73434c');
-  oval(149, 25, 10, 10, '#fff5d5');
-  r(148, 18, 2, 8, ink);
-  r(149, 25, 6, 2, ink);
-  r(148, 24, 2, 2, '#fa7057');
-  for (let i = 0; i < 4; i++) {
-    r(246 + i * 3, 0, 1, 25 - i * 4, '#83543d');
-    plant(246 + i * 3, 36 - i * 4, 0.54);
+  r(0, 66, 560, 19, theme[3]);
+  r(0, 68, 560, 2, theme[2]);
+  r(0, 72, 560, 2, theme[1]);
+  r(0, 81, 560, 5, wood);
+  for (let x = 0; x < 560; x += 9) r(x, 74, 1, 7, '#60374355');
+  let x = 80;
+  for (const part of gallery[look.wall]) {
+    if (part === 'W') {
+      windows.push(x + 6);
+      windowPane(x + 6, look.sky);
+      x += 116;
+    } else if (part === 'A') {
+      painting(x + 20, look.scene, theme);
+      x += 112;
+    } else {
+      const cx = x + 28;
+      oval(cx, 18, 13, 13, ink);
+      oval(cx, 18, 11, 11, '#fff5d5');
+      r(cx - 1, 10, 2, 9, ink);
+      r(cx, 18, 6, 2, ink);
+      r(cx - 1, 17, 2, 2, '#fa7057');
+      x += 56;
+    }
   }
 }
-function floor(style) {
+function floor(style, windows, sky) {
+  const woodcolors =
+    style === 1
+      ? ['#ebdbaf', '#ebd7a7', '#e7d5a1', '#efdbb0', '#ead5a4']
+      : style === 4
+        ? ['#bf8680', '#c78478', '#d8947d', '#d48d7b', '#d28a70']
+        : ['#f1b775', '#efac70', '#f7bb7c', '#ecac75', '#ffca88'];
   r(0, 85, 560, 265, '#c28262');
   for (let y = 86; y < 350; y += 12) {
     for (let x = -rand(54); x < 560; x += 54) {
-      r(x, y, 53, 11, ['#f1b775', '#efac70', '#f7bb7c', '#ecac75', '#ffca88'][rand(5)]);
+      r(x, y, 53, 11, woodcolors[rand(5)]);
       r(x, y, 53, 1, '#ffda98');
       for (let k = 0; k < 6; k++)
         r(x + rand(40), y + 2 + rand(8), rand(14), 1, k % 2 ? '#cf855344' : '#fffab34d');
     }
   }
-  if (style === 3 || style === 2)
+  if (style === 3 || style === 2 || style === 5)
     for (let y = 86; y < 350; y += 25)
       for (let x = 0; x < 560; x += 25) {
         r(x, y, 25, 25, style === 3 ? '#7083aa' : '#976451');
@@ -333,20 +489,24 @@ function floor(style) {
           y,
           24,
           24,
-          style === 3 ? ['#a6bcd5', '#b3c7dd'][rand(2)] : ['#f1c297', '#ebac89'][rand(2)],
+          style === 3
+            ? ['#a6bcd5', '#b3c7dd'][rand(2)]
+            : style === 5
+              ? ['#a1c6b1', '#b5d5bb'][(x / 25 + (y - 86) / 25) % 2]
+              : ['#f1c297', '#ebac89'][rand(2)],
         );
         r(x + 1, y, 22, 1, '#ffffff48');
       }
   r(0, 85, 560, 7, '#9c525635');
   for (let i = 0; i < 120; i++)
-    for (let x of [107, 348])
+    for (let x of windows)
       for (let j = 0; j < 3; j++) {
         r(
           x + 34 * j - Math.floor(i / 2),
           86 + i,
           29,
           1,
-          'rgba(255,255,181,' + (1 - i / 120) * 0.38 + ')',
+          (sky === 2 ? 'rgba(182,206,255,' : 'rgba(255,255,181,') + (1 - i / 120) * 0.38 + ')',
         );
       }
 }
@@ -414,8 +574,8 @@ function couch(theme) {
   plant(132, 201, 0.54);
   mug(151, 205, '#fff3d2');
 }
-function cooler() {
-  at(196, 80, () => {
+function cooler(x) {
+  at(x, 78, () => {
     box(-10, -20, 22, 36, '#b3b3cd', '#5f4257');
     box(-8, -16, 18, 17, '#57506f');
     r(-8, 3, 18, 11, '#e9dde0');
@@ -488,14 +648,15 @@ function desk(x, y, p, selected, frame) {
     }
   });
 }
-function backdrop(style, theme) {
+function backdrop(style, theme, look) {
+  const windows = [];
   r(0, 0, 560, 86, theme[0]);
-  at(80, 0, () => wall(theme));
+  wall(theme, look, windows);
   for (const x of [0, 480]) {
     box(x, 0, 80, 86, theme[1], theme[3], 2);
     for (let i = 6; i < 80; i += 10) r(x + i, 0, 2, 85, theme[2]);
   }
-  floor(style);
+  floor(look.finish, windows, look.sky);
   for (const x of [16, 496]) {
     if (style === 0) {
       cabinet(x, 13);
@@ -527,18 +688,23 @@ function backdrop(style, theme) {
       }
     }
   }
-  if (style !== 2) at(80, 0, cooler);
-  else {
-    shelf(213, 64, 128);
-    books(247, 64, 11);
-  }
-  if (style === 1) for (let x = 96; x < 490; x += 42) plant(x, 77, 0.72, x % 3 === 0);
+  const station =
+    80 +
+    gallery[look.wall]
+      .split('P')[0]
+      .split('')
+      .reduce((sum, c) => sum + (c === 'W' ? 116 : 112), 0) +
+    28;
+  if (style === 1)
+    for (let x = 96; x < 490; x += 42)
+      if (Math.abs(x - station) > 24) plant(x, 77, 0.72, x % 3 === 0);
+  cooler(station);
   for (const x of [17, 542]) {
     plant(x, 194, 1.3, style === 1);
     plant(x, 318, 1.6, true);
   }
 }
-function commonSpace(style, theme, frame) {
+function commonSpace(style, theme, frame, look) {
   at(20, 66, () => couch(theme));
   if (frame % 24 < 17)
     for (let j = 0; j < 2; j++) {
@@ -548,6 +714,27 @@ function commonSpace(style, theme, frame) {
       r(x, y + 4, 5, 1, ink);
       for (let k = 0; k < 3; k++) r(x + 3 - k, y + k + 1, 1, 1, ink);
     }
+  if (look.lounge >= 2) {
+    oval(378, 277, 98, 39, theme[3]);
+    oval(378, 277, 93, 36, theme[2]);
+    oval(378, 277, 89, 33, theme[4]);
+    for (let i = 0; i < 10; i++) round(328 + i * 11, 301, 5, 4, theme[2]);
+    for (const x of [308, 424]) {
+      round(x, 240, 31, 43, ink, 6);
+      round(x + 2, 242, 27, 39, theme[3], 5);
+      r(x + 5, 244, 21, 2, theme[2]);
+    }
+    box(371, 269, 12, 21, wood);
+    oval(377, 289, 26, 5, wood);
+    oval(377, 264, 56, 23, wood);
+    oval(377, 260, 56, 22, ink);
+    oval(377, 260, 54, 20, light);
+    plant(377, 260, 1.2, true);
+    mug(343, 265, '#fff4d5');
+    mug(401, 266, theme[3]);
+    plant(490, 305, 1.3);
+    return;
+  }
   round(274, 245, 196, 63, '#65354855', 8);
   round(277, 242, 190, 63, theme[3], 8);
   round(281, 246, 182, 55, theme[2], 6);
@@ -576,23 +763,34 @@ function commonSpace(style, theme, frame) {
   plant(480, 307, 1.1, true);
 }
 let room, roomTheme;
-export function drawRoom(canvas, people, selected, frame, level = 1, style = 0) {
-  const theme = themes[(style + Math.floor((level - 1) / 4)) % themes.length];
-  const key = style + '-' + level;
+export function drawRoom(
+  canvas,
+  people,
+  selected,
+  frame,
+  level = 1,
+  style = 0,
+  look = lookFor({}, { floor: level }),
+) {
+  const theme = themes[look.palette];
+  const key = JSON.stringify([style, level, look]);
   if (roomTheme !== key) {
     roomTheme = key;
-    seed = 17 + level;
+    seed = 17 + look.seed;
     room = document.createElement('canvas');
     room.width = 560;
     room.height = 350;
     g = room.getContext('2d');
-    backdrop(style, theme);
+    backdrop(style, theme, look);
   }
   g = canvas.getContext('2d');
   g.imageSmoothingEnabled = false;
   g.drawImage(room, 0, 0);
-  seed = 97;
-  if (people.length < 3) commonSpace(style, theme, frame);
+  seed = look.seed;
+  if (people.length < 3) {
+    const flip = look.lounge % 2 === 1;
+    at(flip ? 560 : 0, 0, () => commonSpace(style, theme, frame, look), flip ? -1 : 1);
+  }
   const count = people.length < 3 ? 3 : 6;
   for (let i = 0; i < count; i++)
     desk(...plans[style].desks[i], people[i], people[i]?.id === selected, frame);
