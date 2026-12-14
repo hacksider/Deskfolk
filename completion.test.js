@@ -25,6 +25,8 @@ function fixture() {
 test('an AVP announces accepted work once and the report stays read across restarts', async () => {
   const { office, worker, hire, state, answers } = fixture();
   const avp = hire();
+  const captures = [];
+  office.onCompletion = (job) => captures.push(job.id);
   answers.push({ answer: 'Long details', report: 'Validated the totals.', next: 'Monitor usage.' });
   const job = office.start(worker.id, 'task', 'Check totals');
   await settle();
@@ -37,6 +39,7 @@ test('an AVP announces accepted work once and the report stays read across resta
   assert.doesNotMatch(job.completion.text, /Long details/);
   assert.equal(job.completion.read, undefined);
   office.board.announce(job);
+  assert.deepEqual(captures, [job.id]);
   office.board.readCompletion(job.id);
   const saved = structuredClone(state);
   const resumed = new Office(

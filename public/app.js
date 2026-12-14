@@ -405,6 +405,7 @@ function renderChat() {
             stamp +
             `<div class="message ${m.sender ? 'mine' : ''}">${projectName ? '<small>' + esc(projectName) + '</small>' : ''}<div class="bubble rich">${m.sender ? esc(m.text) : rich(m.text)}</div>
       ${m.result && !m.hire ? toolSummary(getJob(m.result)) : ''}
+      ${m.completion && linked?.completion ? previewCard(linked, true) : ''}
       ${action}${!m.hire && (m.result || m.error) && getJob(m.result || m.error)?.productivity ? button('productivity', 'View productivity', 'chart-column', m.result || m.error, 'link') : ''}<div class="meta">${m.sender && m.sender !== 'You' ? esc(m.sender) + ' · ' : ''}${time(m.time)}
       ${m.sender || m.error ? '' : `<button title="Read aloud" aria-label="Read aloud" data-action="speak" data-id="${i}">${icon('volume-2')}</button><button title="Copy message" aria-label="Copy message" data-action="copy" data-id="${i}">${icon('copy')}</button>`}</div></div>`
           );
@@ -513,6 +514,7 @@ function render() {
     else if (drawer === 'lessons') lessonBook();
     else if (drawer === 'reports') reports();
     else if (drawer === 'completions') completionList();
+    else if (drawer?.startsWith('completion:')) showCompletion(drawer.slice(11), true);
     else if (drawer === 'questions') inbox();
     else if (drawer === 'productivity') dashboard();
   }
@@ -998,6 +1000,9 @@ function permissionForm(id) {
     `<form id="permissions">
     ${project ? '<p class="sub">' + esc(project.path || project.name) + '</p>' : '<label>Local Git root<input name="path" required placeholder="F:\\git\\my-project" autocomplete="off"></label>'}
     <div ${project?.kind === 'office' ? 'hidden' : ''}>
+    <label>Local test URL (optional)<input type="url" name="testUrl" placeholder="http://localhost:5180/" value="${esc(project?.testUrl)}"></label>
+    <label>What can I test?<input name="previewLabel" maxlength="100" placeholder="Example · Leave request demo" value="${esc(project?.previewLabel)}"></label>
+    <p class="sub">Use a trusted running demo with fictional data. Completion reports capture the signed-out page at desktop and phone widths. Screenshots stay on this PC.</p>
     <label>After management approval<select name="publish">
       <option value="local">Keep local unless requested with /push</option>
       <option value="origin" ${project?.pushTarget && !project.syncMain ? 'selected' : ''}>Push new task branches to origin</option>
@@ -1049,6 +1054,8 @@ function permissionForm(id) {
       action: 'configureProject',
       id,
       path: d.path,
+      testUrl: d.testUrl.trim(),
+      previewLabel: d.previewLabel,
       grants,
       automatic: true,
       autoPush: ['origin', 'main'].includes(d.publish),
@@ -1434,7 +1441,31 @@ function completionList() {
     'completions',
   );
 }
-async function showCompletion(id) {
+function previewCard(job, compact = false) {
+  const project = getProject(job.projectId);
+  const p = job.completion.preview;
+  if (!project?.testUrl && !p?.captured)
+    return compact || !project || project.kind === 'office' ? '' :
+      '<h3>Test this project</h3><p class="sub">No local test URL yet. Connect a running demo to add screenshots.</p>' +
+      button('access', 'Set test URL', 'settings-2', project.id, 'link');
+  const current = p?.url === project?.testUrl;
+  const ready = current && p?.status === 'ready';
+  const pending = current && p?.status === 'pending';
+  const info = pending ? 'Taking screenshots…' : !current ? 'Preview has not been checked.'
+    : p?.status === 'browser' ? 'Install Edge or Chrome to take screenshots.'
+    : 'No preview available. Start the app and check the local URL.';
+  const link = ready
+    ? `<a target="_blank" rel="noopener noreferrer" href="${esc(p.url)}">Test locally ↗ · ${esc(p.url)}</a>`
+    : project?.testUrl ? `<small>${esc(info)}</small>` : '';
+  return `<section class="preview"><b>${esc(project?.previewLabel || 'Local preview')}</b>
+    ${link}
+    ${p?.captured ? `<small>${ready ? 'Captured' : 'Previous capture'} · ${today(p.captured)} · ${time(p.captured)}${!ready ? ' · ' + esc(p.title || p.source) : ''}</small>
+      <div>${p.images.map((name, i) => `<a target="_blank" rel="noopener noreferrer" href="/previews/${esc(name)}"><img loading="lazy" src="/previews/${esc(name)}" alt="${i ? 'Phone' : 'Desktop'} screenshot"><small>${i ? 'Phone' : 'Desktop'} ↗</small></a>`).join('')}</div>` : ''}
+    ${compact ? '' : '<small>Shows the running app at capture time. Its version may differ from the reviewed commit.</small>'}
+    ${compact || !project?.testUrl || pending ? '' : button('refreshPreview', 'Check & refresh screenshots', 'refresh-cw', job.id, 'link')}
+    </section>`;
+}
+async function showCompletion(id, refreshing = false) {
   const job = getJob(id);
   const report = job.completion;
   const author = person(report.from);
@@ -1444,6 +1475,7 @@ async function showCompletion(id) {
       <b>${esc(reporter(job))}</b><small>${today(job.decided)} · ${time(job.decided)} · ${esc(getProject(job.projectId)?.name || 'Office')}</small>
       </div></div>
       <p class="completion-text">${esc(report.text)}</p>
+      ${previewCard(job)}
       <h3>Reviewed work</h3>
       ${report.tasks
         .map(getJob)
@@ -1458,9 +1490,9 @@ async function showCompletion(id) {
         )
         .join('')}
       ${button('completions', 'All completion reports', 'clipboard-check', '', 'link')}`,
-    'completion',
+    'completion:' + id,
   );
-  if (!report.read) await update({ action: 'readCompletion', id });
+  if (!refreshing && !report.read) await update({ action: 'readCompletion', id });
 }
 function reports() {
   const jobs = taskJobs();
@@ -2011,6 +2043,9 @@ async function act(action, id) {
       break;
     case 'completion':
       await showCompletion(id);
+      break;
+    case 'refreshPreview':
+      await update({ action: 'refreshPreview', id });
       break;
     case 'productivity':
       openDashboard(id);

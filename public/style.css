@@ -763,6 +763,29 @@ textarea#draft {
   border-color: #b5dfca;
   color: #186245;
 }
+.preview {
+  display: grid;
+  gap: 8px;
+  background: #f1f6ff;
+  border-radius: 14px;
+  padding: 14px;
+  margin: 10px 0;
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.preview a { color: #3342ad; }
+.preview div {
+  display: grid;
+  grid-template-columns: minmax(0, 3.43fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.preview img {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+  border: 1px solid #d2dcf3;
+}
 .completion-text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

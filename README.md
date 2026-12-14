@@ -1,4 +1,4 @@
-# Deskfolk 4.2.0
+# Deskfolk 4.3.0
 
 **You’re the CEO. Your first customer is at the door.** There’s one bike left in the shop and two people just booked it. Click Mara’s desk, grab the mic, and give your VP her first assignment.
 
@@ -34,6 +34,10 @@ Click anyone’s desk to chat or open **Interactions** to follow the handoffs. M
 Open a blocked task in **Reports** and choose **Resolve & decide** to give direction yourself. Answer any review question first. Closed holds stay in the discussion for context and drop out of open counts. Work resumes after the last hold clears and its inputs pass review.
 
 When all steps pass review, your AVP or VP sends a completion report. Find it under **Reports → Completion reports**. For connected Git projects, check the task for the commit and whether it reached the remote and your local folder.
+
+**Try the demo from your AVP’s message.** Under **Projects → Access**, enter the trusted app’s local test URL once, for example `http://localhost:5180/`, and describe what’s running. Use fictional data. Deskfolk opens the page in a fresh signed-out Edge or Chrome session after acceptance, then attaches desktop and phone-width screenshots and a test link. Select a thumbnail for the full image. Only local HTTP addresses on ports 1024 and above are supported. Redirects, cross-origin resources, WebSockets and non-GET requests are blocked during capture, so some apps may look different.
+
+The preview shows the running app at the displayed time. It does not start or deploy code, confirm a commit is running, or certify functionality. If the demo is offline, start it and choose **Check & refresh screenshots**. A failed check keeps the last images labelled as previous captures. Images are saved next to the local office file outside Git and are excluded from reports exported as text.
 
 ## Your Friday briefing
 
@@ -115,7 +119,7 @@ Clone or download and extract the [source](https://github.com/hacksider/Deskfolk
 | --- | --- | --- |
 | Run this copy | **Start Deskfolk.bat** | Opens [your office](http://127.0.0.1:4376) from this folder. Needs Node.js 22.13+ with npm and downloads missing web assets on first use. |
 | Install for my Windows account | **Install Deskfolk.bat** | Installs into `%LOCALAPPDATA%\Programs\Deskfolk` and adds desktop and Start menu shortcuts. |
-| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-4.2.0.exe`. Copy just the EXE to the other PC and run it. |
+| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-4.3.0.exe`. Copy just the EXE to the other PC and run it. |
 
 **Already have an office?** Use the launcher in its original folder. A separate installation starts with a fresh office because records are keyed to the app location. Keep the console open while people work. Run one copy at a time. Close it after the team finishes before updating.
 

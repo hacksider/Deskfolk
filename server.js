@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { Office, newOffice } from './office.js';
 import { ask, connected, model } from './codex.js';
 import { headlines } from './news.js';
+import { Previews } from './previews.js';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const port = Number(process.env.PORT || 4376);
@@ -39,6 +40,7 @@ const types = {
   woff2: 'font/woff2',
 };
 let office,
+  previews,
   state,
   revision = Date.now(),
   online = false;
@@ -103,6 +105,8 @@ function dispatch(d) {
       return office.board.resolve(d.id, d.index, d.answer);
     case 'readCompletion':
       return office.board.readCompletion(d.id);
+    case 'refreshPreview':
+      return previews.request(office.board.task(d.id));
     case 'retryReview': {
       const job = office.board.task(d.id);
       if (!job.reviewError || !['delivered', 'blocked', 'accepted'].includes(job.status))
@@ -162,6 +166,15 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   const path = req.url.split('?')[0];
+  if (req.method === 'GET' && path.startsWith('/previews/')) {
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    if (req.headers['sec-fetch-site'] === 'cross-site') return res.writeHead(403).end();
+    try {
+      const data = previews.image(path.slice('/previews/'.length));
+      res.writeHead(200, { 'Content-Type': 'image/png' }).end(data);
+    } catch { res.writeHead(404).end(); }
+    return;
+  }
   if (req.method === 'GET' && Object.hasOwn(files, path)) {
     try {
       const data = readFileSync(files[path]);
@@ -229,6 +242,8 @@ server.listen(port, '127.0.0.1', () => {
   file = officeFile();
   state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : newOffice();
   office = new Office(state, save, ask, { managed: true });
+  previews = new Previews(office, file);
+  office.onCompletion = (job) => previews.request(job);
   office.lounge.automatic();
   save();
   refresh();

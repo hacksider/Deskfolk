@@ -17,12 +17,19 @@ $files = @(
     'Start Deskfolk.bat', 'windows\Deskfolk.ps1', 'package.json', 'package-lock.json',
     'server.js', 'office.js', 'codex.js', 'coordination.js', 'deliveries.js', 'learning.js',
     'lounge.js', 'news.js', 'privacy.mjs', 'projects.js', 'routing.js', 'skill-reader.mjs',
-    'storage.js', 'decision.schema.json', 'project.schema.json', 'seating.schema.json',
+    'storage.js', 'previews.js', 'decision.schema.json', 'project.schema.json', 'seating.schema.json',
     'task.schema.json', 'vp.schema.json', 'public\app.js', 'public\art.js', 'public\floors.js',
     'public\index.html', 'public\interactions.js', 'public\logo.svg', 'public\positions.js',
     'public\productivity.js', 'public\style.css'
 )
 $assets = @(
+    'playwright-core\package.json', 'playwright-core\browsers.json',
+    'playwright-core\index.js', 'playwright-core\index.mjs',
+    'playwright-core\lib\bootstrap.js', 'playwright-core\lib\coreBundle.js',
+    'playwright-core\lib\package.js', 'playwright-core\lib\serverRegistry.js',
+    'playwright-core\lib\serverRegistry.js.LICENSE', 'playwright-core\lib\utilsBundle.js',
+    'playwright-core\lib\utilsBundle.js.LICENSE', 'playwright-core\lib\server\deviceDescriptorsSource.json',
+    'playwright-core\LICENSE', 'playwright-core\NOTICE', 'playwright-core\ThirdPartyNotices.txt',
     '@fontsource-variable\plus-jakarta-sans\files\plus-jakarta-sans-latin-wght-normal.woff2',
     'dompurify\dist\purify.es.mjs', 'lucide-static\sprite.svg', 'marked\lib\marked.esm.js',
     '@fontsource-variable\plus-jakarta-sans\LICENSE', 'dompurify\LICENSE',

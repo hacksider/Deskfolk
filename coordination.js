@@ -511,6 +511,7 @@ export class TaskBoard {
       tasks: steps.map((j) => j.id),
     };
     if (archive) job.completion.read = job.decided || job.completed || job.time;
+    else this.office.onCompletion?.(job);
     if (reporter) {
       if (job.projectId) this.office.projects.activate(job.projectId, reporter.id);
       reporter.messages.push({

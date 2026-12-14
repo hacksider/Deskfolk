@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { privatePath, privateRecord } from './privacy.mjs';
+import { testAddress } from './previews.js';
 
 const disabledHooks = process.platform === 'win32' ? 'NUL' : '/dev/null';
 const MAX_FILE = 512 * 1024;
@@ -432,7 +433,10 @@ export class Projects {
     blocked = [],
     autoPush = false,
     syncMain = false,
+    testUrl,
+    previewLabel,
   }) {
+    const address = testAddress(testUrl);
     if (!Array.isArray(blocked)) throw Error('Invalid exclusions.');
     for (const agent of blocked) this.office.person(agent);
     const access = {};
@@ -454,6 +458,8 @@ export class Projects {
         ? destination(project.path).fingerprint
         : undefined;
     project.syncMain = !!project.pushTarget && syncMain === true;
+    if (testUrl !== undefined) project.testUrl = address;
+    if (typeof previewLabel === 'string') project.previewLabel = previewLabel.trim().slice(0, 100);
     if (!id) this.items.push(project);
     project.automatic = automatic === true;
     project.blocked = [...new Set(blocked)];
