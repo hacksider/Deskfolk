@@ -18,10 +18,7 @@
             "type": "integer"
           }
         },
-        "required": [
-          "path",
-          "line"
-        ]
+        "required": ["path", "line"]
       }
     },
     "edits": {
@@ -40,11 +37,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "path",
-          "find",
-          "replace"
-        ]
+        "required": ["path", "find", "replace"]
       }
     },
     "result": {
@@ -59,6 +52,7 @@
             "answer": {
               "type": "string"
             },
+            "lesson": { "type": ["string", "null"] },
             "report": {
               "type": "string"
             },
@@ -84,11 +78,7 @@
                       "type": "string"
                     }
                   },
-                  "required": [
-                    "topic",
-                    "blocking",
-                    "message"
-                  ]
+                  "required": ["topic", "blocking", "message"]
                 }
               ]
             },
@@ -108,29 +98,15 @@
                       "type": "string"
                     }
                   },
-                  "required": [
-                    "id",
-                    "question"
-                  ]
+                  "required": ["id", "question"]
                 }
               ]
             }
           },
-          "required": [
-            "answer",
-            "report",
-            "next",
-            "issue",
-            "consult"
-          ]
+          "required": ["answer", "lesson", "report", "next", "issue", "consult"]
         }
       ]
     }
   },
-  "required": [
-    "filter",
-    "read",
-    "edits",
-    "result"
-  ]
+  "required": ["filter", "read", "edits", "result"]
 }

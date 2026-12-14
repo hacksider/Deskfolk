@@ -388,6 +388,7 @@ function render() {
     if (drawer === 'tasks' || drawer === 'reviews') listJobs(drawer);
     else if (drawer?.startsWith('job:')) jobDetails(drawer.slice(4));
     else if (drawer === 'team') teamList();
+    else if (drawer === 'lessons') lessonBook();
     else if (drawer === 'reports') reports();
     else if (drawer === 'productivity') dashboard();
   }
@@ -459,9 +460,10 @@ function currentSafe() {
 function teamList() {
   show(
     'Team floors',
-    (chief()
-      ? `<div class="organize"><div><b>${esc(chief().name)}</b><small>Manages team placement</small></div>${button('organize', 'Organize floors', 'panels-top-left', '', 'outline')}</div>`
-      : '') +
+    `<button class="report-card" data-action="lessons">${icon('book-open')}<span><b>Team lessons</b><small>${taskJobs().filter((j) => j.status === 'accepted' && j.learn && j.lesson).length} active · Learn from accepted work</small></span><span class="right">${icon('chevron-right')}</span></button>` +
+      (chief()
+        ? `<div class="organize"><div><b>${esc(chief().name)}</b><small>Manages team placement</small></div>${button('organize', 'Organize floors', 'panels-top-left', '', 'outline')}</div>`
+        : '') +
       layout
         .map(
           (room) => `<section class="team-room">
@@ -1061,6 +1063,47 @@ function listJobs(view) {
     view,
   );
 }
+function lessonScope(j) {
+  const scope = j.projectId
+    ? getProject(j.projectId)?.name || 'Archived project'
+    : 'General office';
+  return (
+    esc(scope) +
+    (j.solo ? ' · Only ' + esc(label(j.agent)) : ' · Shared with teammates in this scope')
+  );
+}
+function lessonBook() {
+  const jobs = taskJobs()
+    .filter((j) => j.status === 'accepted' && j.lesson)
+    .sort((a, b) => b.decided - a.decided);
+  show(
+    'Team lessons',
+    '<p class="sub">Lessons come from accepted work. Open a task to turn reuse on or off. Matching happens locally. Relevant lessons are included in future work requests.</p>' +
+      (jobs
+        .map(
+          (j) =>
+            `<button class="report-card" data-action="job" data-id="${j.id}">${face(person(j.agent))}<span><b>${esc(label(j.agent))} · ${j.learn ? 'Active' : 'Off'}</b><small>${lessonScope(j)}</small>${esc(j.lesson)}</span></button>`,
+        )
+        .join('') ||
+        '<div class="insight">' +
+          icon('book-open') +
+          '<p>When an employee suggests a useful technique, choose <b>Accept &amp; learn</b> on their delivery to save it here.</p></div>') +
+      '<div class="row">' +
+      button('team', 'Team floors', 'layers', '', 'outline') +
+      button('tasks', 'View tasks', 'clipboard-list', '', 'primary') +
+      '</div>',
+    'lessons',
+  );
+}
+function lessonDetails(j) {
+  if (!j.lesson || !['accepted', 'delivered'].includes(j.status)) return '';
+  const delivered = j.status === 'delivered';
+  const title = delivered ? 'Suggested lesson' : j.learn ? 'Lesson in use' : 'Lesson reuse off';
+  return `<div class="insight">${icon('book-open')}<div><b>${title}</b><p>${esc(j.lesson)}</p>
+  <small>Reuse · ${lessonScope(j)}</small>
+  ${delivered ? '' : '<div class="row">' + button(j.learn ? 'disableLesson' : 'enableLesson', j.learn ? 'Stop using' : 'Use lesson', '', j.id, 'outline') + button('lessons', 'Team lessons', 'book-open', '', 'link') + '</div>'}
+  </div></div>`;
+}
 function jobDetails(id) {
   const j = getJob(id),
     p = person(j.agent),
@@ -1068,7 +1111,10 @@ function jobDetails(id) {
   const controls =
     j.status === 'delivered'
       ? (p.fired ? '' : button('revise', 'Request revision', 'pencil', id, 'outline')) +
-        button('accept', 'Accept', 'check', id, 'primary')
+        (j.lesson
+          ? button('accept', 'Accept only', '', id, 'outline') +
+            button('acceptLearn', 'Accept & learn', 'book-open', id, 'primary')
+          : button('accept', 'Accept', 'check', id, 'primary'))
       : j.status === 'failed' && !p.fired
         ? button('retry', 'Retry', 'rotate-ccw', j.id, 'primary')
         : '';
@@ -1097,6 +1143,7 @@ function jobDetails(id) {
         : '') +
       (j.error && !j.issues?.length ? '<p>' + esc(j.error) + '</p>' : '') +
       (j.feedback ? '<p class="sub">Feedback · ' + esc(j.feedback) + '</p>' : '') +
+      lessonDetails(j) +
       '<div class="row">' +
       button(review ? 'reviews' : 'tasks', review ? 'Reviews' : 'Tasks', 'arrow-left', '', 'link') +
       controls +
@@ -1109,7 +1156,7 @@ function preferences() {
     'Office settings',
     `<div class="line"><b>${brand}</b><span class="pill">High reasoning</span></div>
     <p>${dot(!state.online)} ${state.online ? 'Signed in through ChatGPT' : 'Open Codex and sign in with ChatGPT'}</p>
-    <p class="sub">Agents use your local Codex login and share your subscription limits. Conversations are saved on this computer. Requests and relevant context go to OpenAI.</p>
+    <p class="sub">Chat, assignments, project work, consultations and reviews use your subscription. Relevant context goes to OpenAI. Fun is simulated locally. Team lessons use existing work requests.</p>
     <div class="line"><b>VP breaks</b><span class="pill">${onBreak(chief()) ? 'Until ' + time(chief().breakUntil) : '5 minutes'}</span></div>
     <small>After three work turns in 15 minutes, the VP pauses tasks, consultations and automatic reviews. You can still chat and delegate.</small>
     <label class="line">VP can hire<input type="checkbox" id="vpHiring" ${state.requireApproval ? '' : 'checked'}></label>
@@ -1338,8 +1385,16 @@ async function act(action, id) {
       if (dialog.open) jobDetails(job);
       break;
     }
+    case 'lessons':
+      lessonBook();
+      break;
+    case 'enableLesson':
+    case 'disableLesson':
+      await update({ action: 'learning', id, enabled: action === 'enableLesson' });
+      break;
+    case 'acceptLearn':
     case 'accept':
-      await update({ action, id });
+      await update({ action: 'accept', id, learn: action === 'acceptLearn' });
       listJobs('tasks');
       break;
     case 'revise':

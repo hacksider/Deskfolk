@@ -1,4 +1,4 @@
-# Deskfolk 1.7.2
+# Deskfolk 1.8.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -49,6 +49,14 @@ Click an employee at their desk or on their team card to open **Interactions**. 
 
 Choose **Coffee break**, a teammate and a topic for a random local exchange. Both participants keep the conversation in their history. Banter and breaks use zero model tokens, work offline and stay out of work prompts, performance statistics and reviews. Older AI breaks remain in history. Switch to **Chat** to message an employee using your subscription.
 
+## Learning from employees
+
+Employees can suggest a short reusable technique with a finished assignment. In **Tasks**, read the suggestion and choose **Accept & learn** to use it on similar work, or **Accept only** to approve the delivery without sharing the suggestion. **Team → Team lessons** shows each suggestion from accepted tasks. Open its source to stop or resume reuse. Turning a lesson off keeps the original record.
+
+Deskfolk matches words in related assignments locally. Mara considers how many similar tasks each employee has completed successfully. A related work request can include up to three enabled lessons and up to two earlier revision notes for that same employee. General office lessons stay separate from Git projects. Project lessons stay within the matching project and require current access. Lessons from independent work are personal. Review suggestions before sharing and keep private details out of them.
+
+Learning uses saved work records without retraining the model. Suggesting or reusing a lesson can add tokens to an existing work request. There is no separate model call to learn, save, view or disable a lesson. Simulated interactions never contribute to learning.
+
 ## Working together
 
 Mara sees the current assignment counts when she plans. She favors available specialists and can hand a new non-project assignment from you to one teammate. The task keeps its ID, approved inputs, discussion and approval dependencies. Both interaction histories show the handoff and the new owner reports back. Choose **Independent work only** for personal execution. Revisions stay with the person who delivered. For Git work, use **Plan & delegate** to assign an authorized employee from the start.
@@ -78,7 +86,7 @@ Employees inspect UTF-8 text, make exact replacements and add text files in up t
 
 ## Access and storage
 
-Every request runs through local Codex with **GPT-6.3 Astra** and **high** reasoning. The app checks ChatGPT login and does not require a separate API key. Usage counts toward your plan, including handoffs, revisions, and automatic reviews. There is no fallback model. Internet access and model entitlement are required.
+Direct chats and office work use local Codex with **GPT-6.3 Astra** and **high** reasoning. The app checks ChatGPT login and does not require a separate API key. Usage counts toward your plan, including project tasks, handoffs, consultations, revisions, and automatic reviews. There is no fallback model. Internet access and model entitlement are required for AI requests. Browsing the office, opening the dashboard, and simulated social scenes use no model tokens.
 
 Deskfolk handles plans, analysis, drafts and local Git changes. Each request starts a fresh read-only Codex process with the employee’s profile. Deskfolk handles authorized Git operations. Chat includes up to 16 recent messages in scope. Tracked tasks use their own discussion and approved inputs (up to 12,000 characters per delivery). The VP sees project reports and work samples only for authorized projects.
 

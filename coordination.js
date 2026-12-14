@@ -220,6 +220,7 @@ export class TaskBoard {
       !job.solo && !job.consult && job.thread.filter((e) => e.kind === 'Question').length < 2;
     return [
       'This is tracked work. Return answer (the actual work or useful progress), report (one or two concrete first-person sentences on what you accomplished or found), next (specific next step), issue and consult. Use null for unused fields. Speak naturally in your own voice. No invented interactions. Never include private chat or evaluation details in shared content.',
+      'On final delivery, propose one reusable lesson in at most 200 characters. Name the situation and a practical check or technique learned from this work. Omit names, code, private details, task text, credentials and project identifiers. Return lesson null when nothing useful was learned or the work is incomplete.',
       'Surface concrete problems in issue {topic,message,blocking}. Use a short stable topic slug and reuse the exact topic for an existing concern. Describe impact and a practical remedy. Set blocking true only if you cannot finish without an owner decision or missing input. Otherwise complete useful work and flag the risk. Leave issue null for previously reported problems unless escalating or adding new evidence.',
       job.consult
         ? 'You are helping ' +
@@ -314,6 +315,8 @@ export class TaskBoard {
       return;
     }
     job.result = answer;
+    if (!job.seating && typeof response.lesson === 'string' && response.lesson.trim().length <= 200)
+      job.lesson = response.lesson.trim() || undefined;
     job.status = 'delivered';
     job.completed = Date.now();
     p.messages.push({ text: answer, time: job.completed, result: job.id });

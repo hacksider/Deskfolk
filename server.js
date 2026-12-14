@@ -79,17 +79,27 @@ function dispatch(d) {
       return office.board.resolve(d.id, d.index, d.answer);
     case 'cancel':
       return office.board.cancel(d.id);
+    case 'learning':
+      return office.setLearning(d.id, d.enabled);
     case 'accept':
     case 'revise':
-      return office.decide(d.id, d.action === 'accept', d.feedback);
+      return office.decide(d.id, d.action === 'accept', d.feedback, d.learn);
     case 'retry': {
       const job = state.jobs.find((j) => j.id === d.id);
       if (job?.status !== 'failed') throw Error('Nothing to retry.');
       if (job.type === 'task') return office.board.retry(job);
-      const result = office.start(job.agent, job.type, job.brief, job.subject, job.source, job.manager, {
-        projectId: job.projectId,
-        advice: job.advice,
-      });
+      const result = office.start(
+        job.agent,
+        job.type,
+        job.brief,
+        job.subject,
+        job.source,
+        job.manager,
+        {
+          projectId: job.projectId,
+          advice: job.advice,
+        },
+      );
       job.status = 'retried';
       save();
       return result.id;
