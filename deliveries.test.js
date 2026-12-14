@@ -4,6 +4,56 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { Office, newOffice } from './office.js';
 import { interactions } from './public/interactions.js';
 
+test('management resolves a blocker then evaluates reported risks without an owner decision', async () => {
+  const state = newOffice(),
+    [vp, analyst] = state.people;
+  let turns = 0;
+  const office = new Office(
+    state,
+    () => {},
+    async (prompt, mode) => {
+      if (mode === 'decision') return { accept: true, answer: 'Use the isolated test fixture.' };
+      if (++turns === 1)
+        return { answer: 'Waiting', issue: { blocking: true, message: 'Which dataset?' } };
+      assert.match(prompt, /isolated test fixture/);
+      return { answer: 'Tested', issue: { blocking: false, message: 'Small sample.' } };
+    },
+    { managed: true },
+  );
+  const job = office.start(analyst.id, 'task', 'Validate report');
+  await settle();
+  assert.equal(job.status, 'accepted');
+  assert.equal(job.issues.length, 2);
+  assert.ok(job.issues.every((i) => i.resolvedBy === vp.id && i.resolved));
+  assert.equal(job.thread[0].from, vp.id);
+});
+test('unsafe work stays on hold and an owner question is never answered by management', async () => {
+  const state = newOffice(),
+    [, a] = state.people;
+  let reviews = 0;
+  const office = new Office(
+    state,
+    () => {},
+    async (prompt, mode) => {
+      if (mode === 'decision') {
+        reviews++;
+        return { accept: false, answer: 'No safe path.' };
+      }
+      if (prompt.includes('Need size')) return { answer: 'Waiting', ownerQuestion: 'Which size?' };
+      return { answer: 'Blocked', issue: { blocking: true, message: 'No safe environment' } };
+    },
+    { managed: true },
+  );
+  const hold = office.start(a.id, 'task', 'Build');
+  await settle();
+  const question = office.start(a.id, 'task', 'Need size');
+  await settle();
+  assert.equal(reviews, 1);
+  assert.equal(hold.issues[0].kind, 'safety');
+  assert.equal(question.issues[0].kind, 'question');
+  assert.equal(question.status, 'blocked');
+});
+
 function managed(review) {
   const state = newOffice(),
     [vp, analyst] = state.people;

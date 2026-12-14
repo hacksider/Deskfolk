@@ -65,6 +65,8 @@ function dispatch(d) {
       return office.projects.configure(d);
     case 'push':
       return office.projects.push(d.id);
+    case 'reverse':
+      return office.projects.reverse(d.id);
     case 'disconnectProject':
       return office.projects.disconnect(d.id);
     case 'hire':
@@ -86,7 +88,8 @@ function dispatch(d) {
       return office.board.resolve(d.id, d.index, d.answer);
     case 'retryReview': {
       const job = office.board.task(d.id);
-      if (!job.reviewError || job.status !== 'delivered') throw Error('No interrupted review.');
+      if (!job.reviewError || !['delivered', 'blocked'].includes(job.status))
+        throw Error('No interrupted review.');
       delete job.reviewError;
       return office.schedule();
     }

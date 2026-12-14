@@ -152,6 +152,31 @@ test('automatic project assignment respects read limits and revocation before co
   assert.match(job.error, /revoked/);
   assert.equal(git('branch'), '* main');
 });
+test('a manager reverses an unsafe change on a separate branch and rework uses the original tree', async (t) => {
+  const { office, id, git, replies, start, state, path } = fixture(t);
+  office.managed = true;
+  writeFileSync(join(path, 'sum.cjs'), 'My uncommitted work');
+  const before = git('status', '--porcelain');
+  replies.push(
+    read,
+    edit,
+    { answer: 'Redo this safely', accept: false, reverse: true },
+    { result: { answer: 'Left unchanged' } },
+    { answer: 'Verified', accept: true },
+  );
+  const job = start();
+  await settle();
+  assert.equal(job.status, 'revision', job.reviewError);
+  const { commit, branch } = job.git.reversal;
+  assert.equal(git('rev-parse', branch), commit);
+  assert.equal(git('rev-parse', commit + '^'), job.git.commit);
+  assert.equal(git('rev-parse', commit + '^{tree}'), git('rev-parse', 'HEAD^{tree}'));
+  assert.equal(git('rev-parse', job.git.branch), job.git.commit);
+  assert.equal(state.jobs.find((j) => j.previous === job.id).git.base, job.git.base);
+  assert.equal(git('status', '--porcelain'), before);
+  assert.equal(readFileSync(join(path, 'sum.cjs'), 'utf8'), 'My uncommitted work');
+  assert.equal(office.projects.reverse(job.id).commit, commit);
+});
 test('a project employee commits on an isolated branch without touching local edits or the index', async (t) => {
   const { office, path, git, replies, start, calls } = fixture(t);
   writeFileSync(join(path, 'sum.cjs'), 'STAGED');

@@ -166,7 +166,7 @@ function baseFor(job, office, root, head) {
   const commits = sources
     .map((id) => office.board.task(id))
     .filter((j) => j.projectId === job.projectId)
-    .map((j) => j.git?.commit || j.git?.base)
+    .map((j) => (j.git?.reversal ? j.git.base : j.git?.commit || j.git?.base))
     .filter(Boolean);
   if (!commits.length) return head;
   const newest = commits.find((candidate) =>
@@ -270,11 +270,53 @@ export class Projects {
       '--',
     ]);
   }
+  // Restore exactly one isolated task snapshot. No checkout, reset or update of existing refs.
+  reverse(id, reviewer) {
+    const job = this.office.board.task(id),
+      g = job.git;
+    if (g?.reversal) return g.reversal;
+    if (
+      !hash.test(g?.commit) ||
+      !hash.test(g?.base) ||
+      !/^deskfolk\/[a-f0-9-]{36}$/.test(g.branch) ||
+      job.permission !== 'edit' ||
+      (reviewer
+        ? job.reviewing !== reviewer || job.status !== 'delivered'
+        : job.status !== 'accepted')
+    )
+      throw Error('Select a completed task commit.');
+    const project = this.require(job.projectId, job.agent),
+      root = project.path;
+    if (project.grants[job.agent] === 'read' || inspect(root).metadata !== project.metadata)
+      throw Error('Project access or identity changed.');
+    if (
+      cmd(root, ['rev-parse', '--verify', 'refs/heads/' + g.branch]).trim() !== g.commit ||
+      cmd(root, ['rev-list', '--parents', '-1', g.commit]).trim() !== g.commit + ' ' + g.base
+    )
+      throw Error('The task branch has changed. No reversal was created.');
+    const tree = cmd(root, ['rev-parse', g.base + '^{tree}']).trim();
+    const commit = cmd(root, ['commit-tree', tree, '-p', g.commit], {
+      input: 'Reverse proposed project changes\n',
+    }).trim();
+    if (!hash.test(commit) || cmd(root, ['rev-parse', commit + '^{tree}']).trim() !== tree)
+      throw Error('Could not verify the restored snapshot.');
+    const branch = 'deskfolk/revert-' + randomUUID();
+    cmd(root, ['update-ref', 'refs/heads/' + branch, commit, '0'.repeat(commit.length)]);
+    g.reversal = { branch, commit, time: Date.now(), by: reviewer };
+    this.office.board.note(
+      this.office.person(job.agent),
+      job,
+      'Restored the starting snapshot on ' + branch + '. Original branches unchanged.',
+    );
+    this.office.save();
+    return g.reversal;
+  }
   push(id) {
     const job = this.office.board.task(id);
     const g = job.git;
     if (
       job.status !== 'accepted' ||
+      g?.reversal ||
       job.permission !== 'edit' ||
       !hash.test(g?.commit) ||
       !/^deskfolk\/[a-f0-9-]{36}$/.test(g.branch)

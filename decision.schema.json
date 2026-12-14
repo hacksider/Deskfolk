@@ -4,7 +4,8 @@
   "properties": {
     "answer": { "type": "string" },
     "accept": { "type": "boolean" },
+    "reverse": { "type": "boolean" },
     "shareLessons": { "type": "boolean" }
   },
-  "required": ["answer", "accept", "shareLessons"]
+  "required": ["answer", "accept", "reverse", "shareLessons"]
 }

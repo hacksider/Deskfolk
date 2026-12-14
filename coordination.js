@@ -129,7 +129,7 @@ export class TaskBoard {
     // Keep the consultation intact. The person asking must receive the answer first.
     job.status = 'blocked';
   }
-  resolve(id, index, answer) {
+  resolve(id, index, answer, by = null) {
     const job = this.task(id);
     const issue = job.issues[index];
     if (
@@ -159,7 +159,8 @@ export class TaskBoard {
     }
     issue.resolved = Date.now();
     issue.resolution = decision;
-    this.event(job, null, question ? issue.from : job.agent, decision, 'Decision');
+    issue.resolvedBy = by;
+    this.event(job, by, question ? issue.from : job.agent, decision, 'Decision');
     if (issue.blocking) job.status = 'queued';
     this.office.schedule();
   }

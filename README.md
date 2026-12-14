@@ -1,4 +1,4 @@
-# Deskfolk 2.7.0
+# Deskfolk 2.8.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -81,9 +81,9 @@ For direct assignments, choose **Assign task** and optionally select up to ten *
 
 Open **Reports** for team progress, discussions, open issues, next steps and a downloadable Markdown report. Reports are generated as assignments progress. There are no background conversations or scheduled model calls. The VP receives task updates and can summarize recent work when asked.
 
-- A risk lets work continue. **Address risk** records your decision.
+- Managers weigh reported risks against impact, evidence and reversibility. They record the decision, accept the result or request fixes. For routine blockers they can supply a safe approach and resume the task up to twice. A safety hold leaves work paused if they cannot proceed safely.
 - A question for you pauses only that assignment. Open the banner above the floor or **Answer question** in the employee's chat. Type or dictate your answer, then select **Send and resume**. Your answer becomes part of the task discussion. If the VP asks during a consultation, the VP resumes first and advises the original employee. Independent workers can still ask you directly. No background model calls are made to generate questions.
-- A blocker pauses the affected task. **Respond and resume** passes your decision back to the employee. Failed requests offer **Retry**.
+- **Respond and resume** lets you supply additional information if needed. Failed requests offer **Retry**.
 - You can cancel waiting, queued, blocked or failed tasks. Cancelling a prerequisite pauses its dependents until you supply guidance. Complete or cancel pending assignments before removing a participant.
 
 ## Free time
@@ -100,6 +100,8 @@ Employees have individual hobbies and can talk about headlines during simulated 
 Assignments start from the local HEAD when work begins. Revisions start from the preceding delivery. Dependent work uses the newest compatible approved snapshot from the same project. If branch histories diverge, integrate them yourself before assigning combined work. No remote fetch, package installation, project scripts or arbitrary shell commands run on behalf of employees.
 
 By default, commits stay local. Prefix your task or VP plan with **/push** to publish accepted commits. For hands-off publishing, choose **Projects → Access → Push new task branches to origin**. Write “local only” for an exception. You can also use **Push branch to origin** on an accepted task. Only use trusted origins and repositories. Deskfolk checks the reviewed commit, current grants and remote branch tips, then sends the single task branch, without force, tags or merges. If the base is not a current remote branch tip, including an unpublished revision, the work stays local. Push errors appear in the task.
+
+For unsafe work, management can reverse an isolated task commit before rework. **Reverse on new local branch** also creates a verified local commit whose parent is the task commit and whose tree matches its original base exactly. It never rewrites an existing branch or a remote. Future work using this input starts from the restored base. Previously merged work and existing downstream branches are unaffected.
 
 Employees inspect UTF-8 text, make exact replacements and add text files in up to eight model rounds per turn. Git whitespace checks, Node syntax checks for JS/CJS/MJS and JSON parsing run before committing. These checks do not exercise the project test suite. Verify behavior before merging. Change grants under **Projects → Access**. Revoking or disconnecting stops further access checks from succeeding. It cannot recall already submitted data, previous commits or saved reports.
 

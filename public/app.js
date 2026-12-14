@@ -851,7 +851,8 @@ function gitStatus(j) {
         ? `<p>Local commit <b>${esc(g.commit.slice(0, 10))}</b></p><code>${esc(g.branch)}</code><pre>${esc(g.stats)}</pre>
       <small>Git whitespace checks passed. ${g.checked.length} JS or JSON files validated. Project tests were not run. No automatic merge.</small>
       ${g.pushed ? '<p>Pushed to origin · ' + today(g.pushed) + '</p>' : g.pushError ? '<p class="alert">' + esc(g.pushError) + '</p>' : ''}
-      ${project && !g.pushed && j.status === 'accepted' && ['auto', 'edit'].includes(project.grants[j.agent]) ? button('push', 'Push branch to origin', 'git-branch', j.id, 'outline') : ''}
+      ${project && !g.reversal && !g.pushed && j.status === 'accepted' && ['auto', 'edit'].includes(project.grants[j.agent]) ? button('push', 'Push branch to origin', 'git-branch', j.id, 'outline') : ''}
+      ${g.reversal ? `<p>Reversal by ${esc(label(g.reversal.by))} · ${esc(g.reversal.commit.slice(0, 10))}</p><code>${esc(g.reversal.branch)}</code><small>Original branches unchanged. Future tasks using this input start from the restored snapshot.</small>` : project && j.status === 'accepted' && ['auto', 'edit'].includes(project.grants[j.agent]) ? button('reverse', 'Reverse on new local branch', 'undo-2', j.id, 'outline') : ''}
       <div class="row">${project ? button('diff', 'Review diff', 'git-compare', j.id, 'outline') : ''}${button('branch', 'Copy branch', 'copy', j.id, 'outline')}</div>`
         : j.status === 'delivered'
           ? '<p>No commit created.</p>'
@@ -1454,6 +1455,7 @@ async function act(action, id) {
       await navigator.clipboard.writeText(getJob(id).git.branch);
       $('[data-action=branch]').textContent = 'Copied';
       break;
+    case 'reverse':
     case 'push':
       await update({ action, id });
       break;
