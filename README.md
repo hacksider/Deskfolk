@@ -4,9 +4,16 @@ A local pixel office for a team of AI employees. Each has a persistent identity,
 
 ## Start on Windows
 
-Double-click **Start Deskfolk.bat**. Keep the server window open. The office runs at [127.0.0.1:4376](http://127.0.0.1:4376).
-
 Use Node.js 22.13 or later and sign in to Codex with ChatGPT. The launcher installs JavaScript dependencies on first use. It looks for the Windows Codex desktop package and falls back to a Codex executable on PATH. If the desktop app updates while the office is running, restart the server.
+
+Clone the repository with Git.
+
+```powershell
+git clone https://github.com/hacksider/Deskfolk.git
+cd Deskfolk
+```
+
+Double-click **Start Deskfolk.bat** in the cloned folder. Keep the server window open. The office runs at [127.0.0.1:4376](http://127.0.0.1:4376). Each installation starts with its own local team and empty work history.
 
 From a terminal, run `npm ci` and `npm start`. Run `npm test` to exercise the workflows and local HTTP server with isolated records. Tests do not submit model requests.
 
