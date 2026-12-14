@@ -697,13 +697,13 @@ function accessFor(project, id) {
 function projectsList() {
   show(
     'Git projects',
-    `<p class="sub">Connect a trusted local repository. Access activates on assignment, including for new hires. Changes stay on local branches.</p>
+    `<p class="sub">Connect a trusted local repository. Access activates on assignment. Prefix a project request with /push to publish reviewed work to origin.</p>
     ${projects()
       .map(
         (
           p,
         ) => `<article class="repo"><h3>${icon('folder-git-2')}${esc(p.name)}</h3><small>${esc(p.path)}</small>
-      <p>${p.automatic ? 'Automatic access · Current participants<br>' : ''}${
+      <p>${p.pushTarget ? 'Push after review' : 'Local by default'} · Current participants<br>${
         live()
           .filter((a) => p.grants[a.id])
           .map(
@@ -728,7 +728,8 @@ function permissionForm(id) {
     project ? 'Project access' : 'Connect project',
     `<form id="permissions">
     ${project ? '<p class="sub">' + esc(project.path) + '</p>' : '<label>Local Git root<input name="path" required placeholder="F:\\git\\my-project" autocomplete="off"></label>'}
-    <p class="sub">Automatic access lets assigned employees inspect files and create local task branches. Consultants can only read. No automatic merges or pushes.</p>
+    <p class="sub">Assigned employees can create task branches. Consultants can only read. No automatic merges.</p>
+    <label>After management accepts a commit<select name="publish"><option value="local">Keep local unless requested with /push</option><option value="origin" ${project?.pushTarget ? 'selected' : ''}>Push new task branches to origin</option></select></label>
     <details><summary>Access exceptions (optional)</summary>
     ${live()
       .map(
@@ -772,6 +773,7 @@ function permissionForm(id) {
       path: d.path,
       grants,
       automatic: true,
+      autoPush: d.publish === 'origin',
       blocked,
     });
     projectsList();
@@ -782,7 +784,7 @@ function planProject(id) {
   show(
     'Plan with ' + first(chief()),
     `<form id="planning"><label>Goal for ${esc(p.name)}<textarea name="brief" required maxlength="12000" placeholder="Have the team investigate, implement and review…"></textarea></label>
-    <p class="sub">Your VP can hire and assign up to five tasks. Project access is automatic unless restricted. Changes stay on local branches.</p>
+    <p class="sub">Your VP can hire and assign up to five tasks. ${p.pushTarget ? 'Accepted changes push to origin.' : 'Prefix with /push to publish accepted commits on task branches.'}</p>
     <div class="row"><button class="primary">Plan and delegate</button></div></form>`,
   );
   $('#planning').onsubmit = submit(async (d) => {
@@ -813,7 +815,10 @@ function chooseProject() {
     $('#scope').textContent = !project
       ? ''
       : permission === 'auto'
-        ? 'Automatic access · Changes stay on a local task branch.'
+        ? 'Automatic access · ' +
+          (project.pushTarget
+            ? 'Push to origin after review.'
+            : 'Local branch by default. Use /push to publish.')
         : permission === 'edit'
           ? 'Edit access · Changes go to a new local branch.'
           : permission === 'read'
@@ -841,7 +846,9 @@ function gitStatus(j) {
     ${
       g?.commit
         ? `<p>Local commit <b>${esc(g.commit.slice(0, 10))}</b></p><code>${esc(g.branch)}</code><pre>${esc(g.stats)}</pre>
-      <small>Git whitespace checks passed. ${g.checked.length} JS or JSON files validated. Project tests were not run. Accepting releases dependent work and leaves this branch unmerged.</small>
+      <small>Git whitespace checks passed. ${g.checked.length} JS or JSON files validated. Project tests were not run. No automatic merge.</small>
+      ${g.pushed ? '<p>Pushed to origin · ' + today(g.pushed) + '</p>' : g.pushError ? '<p class="alert">' + esc(g.pushError) + '</p>' : ''}
+      ${project && !g.pushed && j.status === 'accepted' && ['auto', 'edit'].includes(project.grants[j.agent]) ? button('push', 'Push branch to origin', 'git-branch', j.id, 'outline') : ''}
       <div class="row">${project ? button('diff', 'Review diff', 'git-compare', j.id, 'outline') : ''}${button('branch', 'Copy branch', 'copy', j.id, 'outline')}</div>`
         : j.status === 'delivered'
           ? '<p>No commit created.</p>'
@@ -1443,6 +1450,9 @@ async function act(action, id) {
     case 'branch':
       await navigator.clipboard.writeText(getJob(id).git.branch);
       $('[data-action=branch]').textContent = 'Copied';
+      break;
+    case 'push':
+      await update({ action, id });
       break;
     case 'diff':
       await reviewDiff(id);

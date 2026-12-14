@@ -63,6 +63,8 @@ function dispatch(d) {
       return;
     case 'configureProject':
       return office.projects.configure(d);
+    case 'push':
+      return office.projects.push(d.id);
     case 'disconnectProject':
       return office.projects.disconnect(d.id);
     case 'hire':

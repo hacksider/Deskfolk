@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { privatePath, privateRecord } from './privacy.mjs';
 
 const disabledHooks = process.platform === 'win32' ? 'NUL' : '/dev/null';
@@ -24,10 +24,11 @@ function safe(path) {
       )
   );
 }
-function cmd(root, args, { input, index, allowOne = false } = {}) {
+function cmd(root, args, { input, index, allowOne = false, remote = false } = {}) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
   Object.assign(env, {
-    GIT_ALLOW_PROTOCOL: '',
+    GIT_ALLOW_PROTOCOL: remote ? 'https:ssh:file' : '',
+    GCM_INTERACTIVE: 'never',
     GIT_NO_LAZY_FETCH: '1',
     GIT_TERMINAL_PROMPT: '0',
     GIT_NO_REPLACE_OBJECTS: '1',
@@ -53,6 +54,10 @@ function cmd(root, args, { input, index, allowOne = false } = {}) {
     ],
     { cwd: root, windowsHide: true, timeout: 20000, maxBuffer: 16 * 1024 * 1024, env, input },
   );
+  if (remote && (r.error || r.status !== 0))
+    throw Error(
+      'Git could not reach or update origin. Check authentication, network and branch permissions.',
+    );
   if (r.error)
     throw Error('Git could not run. Check the folder and Git installation. ' + r.error.message);
   if (r.status !== 0 && !(allowOne && r.status === 1))
@@ -60,6 +65,17 @@ function cmd(root, args, { input, index, allowOne = false } = {}) {
       (r.stderr.toString() || r.stdout.toString() || 'Git operation failed.').trim().slice(0, 800),
     );
   return r.stdout.toString('utf8');
+}
+function destination(root) {
+  let url;
+  try {
+    url = cmd(root, ['remote', 'get-url', '--push', '--all', 'origin']).trim();
+  } catch {
+    throw Error('Set up an origin remote before enabling pushes.');
+  }
+  if (!url || /[\r\n]/.test(url) || url.startsWith('-'))
+    throw Error('A single origin push destination is required.');
+  return { url, fingerprint: createHash('sha256').update(url).digest('hex') };
 }
 function inspect(path) {
   if (typeof path !== 'string' || !isAbsolute(path) || /^[\\/]{2}|[\r\n\0]/.test(path))
@@ -197,7 +213,14 @@ export class Projects {
     this.get(id).grants[agent] = access;
     return access;
   }
-  configure({ id, path, grants, automatic = grants === undefined, blocked = [] }) {
+  configure({
+    id,
+    path,
+    grants,
+    automatic = grants === undefined,
+    blocked = [],
+    autoPush = false,
+  }) {
     if (!Array.isArray(blocked)) throw Error('Invalid exclusions.');
     for (const agent of blocked) this.office.person(agent);
     const access = {};
@@ -213,8 +236,9 @@ export class Projects {
       if (this.items.some((p) => p.path === info.path))
         throw Error('Project already connected. Edit its permissions instead.');
       project = { ...info, id: randomUUID() };
-      this.items.push(project);
     }
+    project.pushTarget = autoPush === true ? destination(project.path).fingerprint : undefined;
+    if (!id) this.items.push(project);
     project.automatic = automatic === true;
     project.blocked = [...new Set(blocked)];
     if (project.automatic)
@@ -245,6 +269,76 @@ export class Projects {
       job.git.commit,
       '--',
     ]);
+  }
+  push(id) {
+    const job = this.office.board.task(id);
+    const g = job.git;
+    if (
+      job.status !== 'accepted' ||
+      job.permission !== 'edit' ||
+      !hash.test(g?.commit) ||
+      !/^deskfolk\/[a-f0-9-]{36}$/.test(g.branch)
+    )
+      throw Error('Only accepted task commits can be pushed.');
+    const project = this.require(job.projectId, job.agent);
+    if (project.grants[job.agent] === 'read') throw Error('Edit permission was revoked.');
+    if (g.pushed) return;
+    const root = project.path;
+    if (inspect(root).metadata !== project.metadata) throw Error('Reconnect the changed project.');
+    const { url, fingerprint } = destination(root);
+    if (
+      (project.pushTarget || job.pushTarget) &&
+      (project.pushTarget || job.pushTarget) !== fingerprint
+    )
+      throw Error('Origin changed. Update project access before publishing.');
+    const ref = 'refs/heads/' + g.branch;
+    if (
+      cmd(root, ['rev-parse', '--verify', ref]).trim() !== g.commit ||
+      cmd(root, ['rev-list', '--parents', '-1', g.commit]).trim() !== g.commit + ' ' + g.base
+    )
+      throw Error('Task branch changed since review.');
+    const heads = cmd(root, ['ls-remote', '--heads', '--', url], { remote: true })
+      .trim()
+      .split('\n')
+      .map((line) => line.split('\t'));
+    if (heads.some(([, name]) => name === ref))
+      throw Error('The remote task branch already exists.');
+    if (!heads.some(([oid]) => oid === g.base))
+      throw Error(
+        'The base is not a current branch tip on origin. Unpublished history will stay local.',
+      );
+    cmd(
+      root,
+      ['push', '--no-follow-tags', '--recurse-submodules=no', '--', url, g.commit + ':' + ref],
+      { remote: true },
+    );
+    g.pushed = Date.now();
+    delete g.pushError;
+    for (const issue of job.issues)
+      if (issue.kind === 'push' && !issue.resolved) {
+        issue.resolved = g.pushed;
+        issue.resolution = 'Pushed to origin.';
+      }
+    this.office.board.note(
+      this.office.person(job.agent),
+      job,
+      'Pushed ' + g.branch + ' to origin.',
+    );
+    this.office.save();
+  }
+  pushAfterReview(job) {
+    if (!job.git?.commit || !job.projectId) return;
+    const project = this.items.find((p) => p.id === job.projectId);
+    if (job.localOnly || (!project?.pushTarget && !job.pushTarget)) return;
+    try {
+      this.push(job.id);
+    } catch (error) {
+      job.git.pushError = error.message;
+      this.office.board.flag(job, job.agent, 'Push failed. ' + error.message, false, 'push');
+    }
+  }
+  pushTarget(id) {
+    return destination(this.get(id).path).fingerprint;
   }
   async work(job, p, prompt) {
     const project = this.require(job.projectId, p.id);

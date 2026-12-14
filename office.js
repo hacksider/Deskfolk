@@ -333,7 +333,7 @@ export class Office {
       });
       this.board.note(chief, task, 'I asked ' + lead.name + ' to organize our team floors.', true);
     }
-    this.board.delegate(chief, steps, job.projectId);
+    this.board.delegate(chief, steps, job.projectId, job.pushTarget, job.localOnly);
   }
   fire(id) {
     const p = this.person(id);
@@ -385,6 +385,16 @@ export class Office {
       const mode = this.projects.eligible(project.id, p.id);
       check(mode, 'Project access is blocked for this employee.');
       job.projectId = project.id;
+      job.pushTarget = options.pushTarget;
+      job.localOnly =
+        options.localOnly ||
+        /\b(local only|keep (?:it )?local|no push|do not push|don['’]t push|never push)\b/i.test(
+          job.brief,
+        );
+      if (!manager && !options.previous && /^\/push\s+/i.test(job.brief)) {
+        job.pushTarget = this.projects.pushTarget(project.id);
+        job.brief = field(job.brief.replace(/^\/push\s+/i, ''));
+      }
       const inspect =
         /\b(?:read[- ]only|no (?:edits|changes)|do not (?:edit|modify|change))\b/i.test(
           job.brief,
@@ -704,6 +714,7 @@ export class Office {
     job.status = accept ? 'accepted' : 'revision';
     if (accept && tips(job).length) job.learn = learn === true;
     job.decided = Date.now();
+    if (accept) this.projects.pushAfterReview(job);
     if (!accept) {
       const replacement = this.start(
         p.id,
@@ -724,6 +735,8 @@ export class Office {
           projectId: job.projectId,
           permission: job.permission,
           previous: job.id,
+          pushTarget: job.pushTarget,
+          localOnly: job.localOnly,
         },
       );
       this.board.redirect(job, replacement);

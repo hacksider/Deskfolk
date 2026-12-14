@@ -61,7 +61,7 @@ export class TaskBoard {
       }
     }
   }
-  delegate(manager, plan, projectId) {
+  delegate(manager, plan, projectId, pushTarget, localOnly) {
     this.validatePlan(plan, projectId);
     const tasks = [];
     for (const step of plan) {
@@ -70,6 +70,8 @@ export class TaskBoard {
         depends,
         projectId,
         permission: step.permission === 'read' ? 'read' : undefined,
+        pushTarget,
+        localOnly,
       });
       tasks.push(job);
       this.note(

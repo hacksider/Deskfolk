@@ -59,6 +59,46 @@ const edit = {
   result,
 };
 
+function origin(t, git) {
+  const remote = mkdtempSync(join(tmpdir(), 'deskfolk-remote-'));
+  t.after(() => rmSync(remote, { recursive: true, force: true }));
+  git('init', '--bare', remote);
+  git('remote', 'add', 'origin', remote);
+  git('push', 'origin', 'main');
+  return remote;
+}
+test('a reviewed push creates only the task branch and leaves main and working files intact', async (t) => {
+  const { office, id, dev, git, replies } = fixture(t);
+  origin(t, git);
+  const main = git('rev-parse', 'HEAD');
+  replies.push(read, edit);
+  const job = office.start(dev.id, 'task', '/push Fix addition', null, 'You', null, {
+    projectId: id,
+  });
+  await settle();
+  assert.throws(() => office.projects.push(job.id), /accepted/);
+  office.decide(job.id, true);
+  assert.ok(job.git.pushed, job.git.pushError);
+  assert.equal(
+    git('ls-remote', '--heads', 'origin', job.git.branch).split('\t')[0],
+    job.git.commit,
+  );
+  assert.equal(git('ls-remote', '--heads', 'origin', 'main').split('\t')[0], main);
+  assert.equal(git('status', '--porcelain'), '');
+});
+test('project auto-push never publishes unrelated local commits', async (t) => {
+  const { office, id, git, replies, start } = fixture(t);
+  origin(t, git);
+  git('commit', '--allow-empty', '-m', 'Unrelated local work');
+  office.projects.configure({ id, automatic: true, autoPush: true });
+  replies.push(read, edit);
+  const job = start();
+  await settle();
+  office.decide(job.id, true);
+  assert.match(job.git.pushError, /Unpublished history/);
+  assert.equal(git('ls-remote', '--heads', 'origin', job.git.branch), '');
+});
+
 test('automatic access covers a new hire in the same VP plan and read-only consultation', async (t) => {
   const { office, state, id, vp, dev, replies, calls } = fixture(t);
   office.projects.configure({ id, automatic: true });
