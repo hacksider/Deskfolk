@@ -1,4 +1,4 @@
-# Deskfolk 3.6.2
+# Deskfolk 3.6.3
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -23,7 +23,7 @@ From a terminal, run `npm ci` and `npm start`. Run `npm test` to exercise the wo
 - **Who should I hire?** requests advice only. Turn off **VP can hire** in Settings to require approval of future hires. Task workers, reviews and social conversations cannot hire anyone.
 - **Theo Park** is the Business Systems Analyst Mara hired when the office opened. He works through requirements, edge cases, and acceptance criteria.
 - Click a desk to chat. The microphone puts a transcript in the message box. Edit and send it. Browser dictation needs microphone permission and a supported speech service, which may process audio online. On Windows, focus the message box and use **Win + H** as a fallback. Settings includes language and spoken replies.
-- Use **Assign task** for tracked work. Management reviews each delivery automatically. The team manager or VP accepts it or requests specific changes. For the VP’s own work or in the absence of management, an eligible colleague acts as lead. A sole eligible employee performs a self-check. Open **Tasks** for the rationale and delivery. After two automatic revisions, continued failure stops the task and appears in Reports. Interrupted reviews offer a retry. Each check uses an office request, including a bounded work sample and Git diff when available. Chat alone creates a task only when the VP delegates.
+- Use **Assign task** for tracked work. Management reviews each delivery automatically. The team manager or VP accepts it or requests specific changes. For the VP’s own work or in the absence of management, an eligible colleague acts as lead. A sole eligible employee performs a self-check. Open **Tasks** for the rationale and delivery. After two automatic revisions, continued failure stops the task and appears in Reports. Interrupted reviews offer a retry. Each check uses an office request, including a bounded work sample and Git diff when available. Direct implementation requests naming a single linked automatic Git project also create tasks.
 - **Reviews** lets the VP evaluate another employee using up to five deliveries and your feedback. The VP initiates a review after a revision request or three accepted tasks since the last review. Reviews provide advice. Only you can fire an agent.
 - Use **Team** to open a profile, evaluate or fire an agent. A replacement VP or analyst becomes available under **Hire agent** if the role is vacant.
 
@@ -89,7 +89,7 @@ Reviewers can ask the author, another eligible specialist or the VP for missing 
 
 Each assignment allows one batch of up to three contributors within the ten-prerequisite limit. Supporting tasks can consult others but cannot create another batch. Choose **Independent work only** to disable transfers, team requests and consultations. For Git assignments, read-only restrictions and exclusions apply to all handoffs. An edit assignment can request one implementation alongside read-only contributions. The coordinator continues from the reviewed implementation snapshot.
 
-After three VP work turns within 15 minutes, Deskfolk reserves a five-minute break. A task response, consultation reply or performance review counts as one turn. While Mara rests, new task work, consultation requests and automatic reviews wait. Her card shows **On break** and her conversation shows the return time. Direct chat, planning and owner-requested reviews remain available. The server saves the return time and resumes queued work automatically, including after a restart.
+Everyone, including the VP, takes simulated breaks only while idle. A new task, consultation or manager review starts as soon as the employee is free. Reviews run automatically. Tasks shows who is reviewing each delivery or whose queue it is in.
 
 Give Mara a project in chat. Try “Ask Theo to define a pickup time rule. Draft an announcement once the rule is approved. In parallel, write a list of launch risks.” Mara can assign up to five tasks per plan. A task runs when its employee is available and management has accepted each prerequisite. Independent work runs in parallel across employees. Revisions update waiting tasks to use the revised delivery.
 

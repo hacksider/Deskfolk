@@ -32,7 +32,6 @@ const button = (action, title, symbol = '', id = '', style = '') =>
 const dot = (busy) => '<i class="dot ' + (busy ? 'off' : '') + '"></i>';
 const face = (p) => `<canvas class="avatar" data-look="${p.look}"></canvas>`;
 const first = (p) => p.name.split(' ')[0];
-const onBreak = (p) => p?.breakUntil > Date.now();
 const time = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const date = (t) =>
   new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
@@ -140,8 +139,9 @@ function show(title, body, view) {
   faces();
 }
 function card(p, profile = false) {
+  const active = working(p);
   return `<button class="card ${!profile && p.id === selected ? 'selected' : ''}" data-action="${profile ? 'profile' : 'select'}" data-id="${p.id}">${face(p)}
-  <span class="details"><b>${esc(p.name)}</b><small title="${esc(p.role)}">${esc(p.role)}</small><span class="presence">${dot(working(p) || onBreak(p))}${working(p) ? 'Working' : onBreak(p) ? 'On break' : 'Available'}</span></span>${profile ? '<span class="right">' + icon('chevron-right') + '</span>' : ''}</button>`;
+  <span class="details"><b>${esc(p.name)}</b><small title="${esc(p.role)}">${esc(p.role)}</small><span class="presence">${dot(active)}${active?.reviewing ? 'Reviewing' : active ? 'Working' : 'Available'}</span></span>${profile ? '<span class="right">' + icon('chevron-right') + '</span>' : ''}</button>`;
 }
 function roomPeople() {
   return (layout[page]?.people || []).map((p) => ({ ...p, working: !!working(p) }));
@@ -227,8 +227,11 @@ function renderRoom() {
       if (!p && i !== Math.max(people.length, 2)) return '';
       const recent = state.breaks?.at(-1);
       const social =
-        p && recent?.pair.includes(p.id) && (recent.pending || Date.now() - recent.time < 12000);
-      return `<button class="${p ? (p.id === selected ? 'chosen' : '') : 'vacant'}" data-action="${p ? 'select' : 'hire'}" data-id="${p?.id || ''}" style="left:${(x - 14) / 5.6}%;top:${(y - (p ? 64 : 22)) / 3.5}%">${p ? dot(p.working || onBreak(p)) + esc(first(p).slice(0, 12)) : icon('plus') + 'Hire'}${social || onBreak(p) ? '<span aria-hidden="true" class="coffee-icon">' + icon('coffee') + '</span>' : ''}</button>`;
+        p &&
+        !p.working &&
+        recent?.pair.includes(p.id) &&
+        (recent.pending || Date.now() - recent.time < 12000);
+      return `<button class="${p ? (p.id === selected ? 'chosen' : '') : 'vacant'}" data-action="${p ? 'select' : 'hire'}" data-id="${p?.id || ''}" style="left:${(x - 14) / 5.6}%;top:${(y - (p ? 64 : 22)) / 3.5}%">${p ? dot(p.working) + esc(first(p).slice(0, 12)) : icon('plus') + 'Hire'}${social ? '<span aria-hidden="true" class="coffee-icon">' + icon('coffee') + '</span>' : ''}</button>`;
     })
     .join('');
   paint();
@@ -318,7 +321,10 @@ function setPanel(next, category = 'all') {
   if (next === 'chat') history.scrollTop = history.scrollHeight;
 }
 function coffee(id) {
-  const idle = (p) => !working(p) && !state.breaks.some((b) => b.pending && b.pair.includes(p.id));
+  const idle = (p) =>
+    !working(p) &&
+    !state.jobs.some((j) => j.status === 'queued' && (j.consult?.agent || j.agent) === p.id) &&
+    !state.breaks.some((b) => b.pending && b.pair.includes(p.id));
   const from = person(id);
   const options = live().filter((p) => p !== from && idle(p));
   if (!idle(from)) return notify(first(from) + ' is busy. Try again when available.');
@@ -346,7 +352,7 @@ function renderChat() {
     busy = p && working(p);
   renderConversations(p);
   $('#contact').innerHTML = p
-    ? `<div class="portrait">${face(p)}${dot(busy || onBreak(p))}</div><span class="details"><b>${esc(p.name)}</b><small>${onBreak(p) ? 'On break until ' + time(p.breakUntil) + ' · Chat open' : esc(p.role)}</small></span><button id="more" data-action="profile" data-id="${p.id}" aria-label="Employee details" title="Employee details">${icon('ellipsis')}</button>`
+    ? `<div class="portrait">${face(p)}${dot(busy)}</div><span class="details"><b>${esc(p.name)}</b><small>${esc(p.role)}</small></span><button id="more" data-action="profile" data-id="${p.id}" aria-label="Employee details" title="Employee details">${icon('ellipsis')}</button>`
     : '<h2>Start your team</h2>';
   form.classList.toggle('hidden', !p);
   draft.placeholder = p ? 'Message ' + first(p) + '…' : '';
@@ -1179,8 +1185,10 @@ const phase = (j) =>
         ? 'Review · Asking ' + label(j.reviewHelp.to)
         : j.reviewing
           ? 'In review with ' + label(j.reviewing)
-          : j.status === 'queued' && onBreak(person(j.consult?.agent || j.agent))
-            ? 'Queued until ' + time(person(j.consult?.agent || j.agent).breakUntil)
+          : j.status === 'delivered' &&
+              (j.reviewLead || j.accountable) &&
+              (j.reviewLead || j.accountable) !== j.agent
+            ? 'Review queued · ' + label(j.reviewLead || j.accountable)
             : j.consult && ['working', 'queued'].includes(j.status)
               ? 'Asking ' + first(person(j.consult.agent))
               : resultNames[j.status];
@@ -1347,7 +1355,7 @@ function reports() {
     <div class="totals">${[
       [issues.length, 'Open issues'],
       [waiting, 'Waiting'],
-      [ready, 'For approval'],
+      [ready, 'Manager review'],
     ]
       .map(([n, title]) => `<div><strong>${n}</strong><small>${title}</small></div>`)
       .join('')}</div>
@@ -1459,7 +1467,7 @@ function listJobs(view) {
   }
   show(
     review ? 'Reviews' : 'Tasks',
-    `<p class="sub">${review ? 'Your VP starts an evaluation after a revision request or three accepted tasks. You can also request a review after any delivery.' : 'Managers review deliveries and request changes automatically.'}</p>` +
+    `<p class="sub">${review ? 'Your VP starts an evaluation after a revision request or three accepted tasks. You can also request a review after any delivery.' : 'Managers review deliveries automatically. You only need to answer questions addressed to you.'}</p>` +
       jobs
         .map(
           (j) =>
@@ -1599,10 +1607,10 @@ function preferences() {
     <p class="sub">Chat, assignments, project work, consultations and reviews use your subscription. Relevant context goes to OpenAI. Fun is simulated locally. Team lessons use existing work requests.</p>
     <div class="line"><b>Plugins &amp; skills</b><span class="pill">All employees</span></div>
     <small>Employees can use connected apps and installed skills through your Codex account. Tool availability depends on your sign-in and permissions. Actions that require interactive approval may be blocked.</small>
-    <div class="line"><b>VP breaks</b><span class="pill">${onBreak(chief()) ? 'Until ' + time(chief().breakUntil) : '5 minutes'}</span></div>
-    <small>After three work turns in 15 minutes, the VP pauses tasks, consultations and automatic reviews. You can still chat and delegate.</small>
+    <div class="line"><b>Team breaks</b><span class="pill">Idle time only</span></div>
+    <small>Everyone, including the VP, can take a break between assignments. Tasks, questions and reviews take priority immediately.</small>
     <label class="line">VP can hire<input type="checkbox" id="vpHiring" ${state.requireApproval ? '' : 'checked'}></label>
-    <small>Your VP can hire up to three AI employees per request and assign them work. Only you can grant Git access or fire employees.</small>
+    <small>Your VP can hire up to three AI employees per request and assign them work. Linked projects grant access automatically unless restricted. Only you can fire employees.</small>
     <label class="line">Automatic office banter<input type="checkbox" id="banter" ${state.quiet ? '' : 'checked'}></label>
     <small>Banter and coffee breaks are simulated locally and use zero model tokens. This switch controls automatic scenes only.</small>
     <label class="line">Read new replies aloud<input type="checkbox" id="autoplay" ${localStorage.autoplay === 'true' ? 'checked' : ''}></label>

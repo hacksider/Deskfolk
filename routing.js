@@ -53,12 +53,7 @@ function score(candidate, skills, track, load) {
     method = words(candidate.method);
   let fit = 0;
   for (const term of skills) fit += title.has(term) ? 6 : method.has(term) ? 2 : 0;
-  return (
-    fit * 10 +
-    Math.min(4, track.get(candidate.id) || 0) -
-    Math.min(6, load) -
-    (candidate.breakUntil > Date.now() ? 8 : 0)
-  );
+  return fit * 10 + Math.min(4, track.get(candidate.id) || 0) - Math.min(6, load);
 }
 
 // With at most three requests, trying the top N candidates per request takes

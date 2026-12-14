@@ -72,8 +72,6 @@ function field(value, max = 12000) {
   return value.trim();
 }
 export const active = (state) => state.people.filter((p) => !p.fired);
-const pauseLength = 5 * 60_000;
-const resting = (p) => p?.breakUntil > Date.now();
 
 // Keep straightforward chart requests usable even if Codex is offline.
 function requestedChart(brief, name) {
@@ -107,7 +105,11 @@ export class Office {
     this.board = new TaskBoard(this);
     for (const project of this.projects.items) this.projects.restoreAccess(project);
     this.lounge = new Lounge(this);
-    if (this.chief()?.breakUntil) this.resumeAfterBreak(this.chief());
+    // Old saved offices may have a timed VP pause. Idle social breaks never reserve a worker.
+    for (const person of state.people) {
+      delete person.breakUntil;
+      delete person.turns;
+    }
     for (const job of state.jobs) {
       delete job.reviewing;
       if (job.status === 'working')
@@ -128,31 +130,6 @@ export class Office {
     return this.state.jobs.some(
       (j) => j.reviewing === p.id || (worker(j) === p.id && j.status === 'working'),
     );
-  }
-  resumeAfterBreak(vp) {
-    clearTimeout(this.breakTimer);
-    this.breakTimer = setTimeout(
-      () => {
-        if (this.chief() !== vp) return;
-        if (resting(vp)) return this.resumeAfterBreak(vp);
-        delete vp.breakUntil;
-        this.schedule();
-        this.autoReview();
-      },
-      Math.max(0, vp.breakUntil - Date.now()),
-    );
-    this.breakTimer.unref();
-  }
-  trackTurn(vp) {
-    if (resting(vp)) return;
-    const now = Date.now();
-    vp.turns = (vp.turns || []).filter((t) => t > now - 15 * 60_000);
-    vp.turns.push(now);
-    if (vp.turns.length >= 3) {
-      vp.turns = [];
-      vp.breakUntil = now + pauseLength;
-      this.resumeAfterBreak(vp);
-    }
   }
   employeeName(value, except, recruits = []) {
     const name = field(value, 40).replace(/\s+/g, ' ');
@@ -586,7 +563,7 @@ export class Office {
       const planning = job.type === 'chat' && job.projectId && job.status === 'queued';
       if (!planning && (job.type !== 'task' || !this.board.ready(job))) continue;
       const p = this.person(worker(job));
-      if (this.busy(p) || (!planning && resting(p))) continue;
+      if (this.busy(p)) continue;
       job.status = 'working';
       runs.push([job, p]);
     }
@@ -619,7 +596,7 @@ export class Office {
     );
     const team = active(this.state)
       .filter((a) => !project || this.projects.eligible(project.id, a.id))
-      .map(({ id, name, role, kind, team, breakUntil, method }) => ({
+      .map(({ id, name, role, kind, team, method }) => ({
         id,
         name,
         role,
@@ -627,7 +604,6 @@ export class Office {
         team,
         expertise: job.type === 'task' ? method.slice(0, 160) : undefined,
         relatedAcceptances: p.kind === 'vp' || job.type === 'task' ? matches.get(id) : undefined,
-        onBreak: breakUntil > Date.now(),
         pendingTasks:
           p.kind === 'vp' || job.type === 'task'
             ? this.state.jobs.filter(
@@ -842,7 +818,6 @@ export class Office {
         job.productivity = requestedChart(job.brief, p.name);
       this.fail(job, e.message);
     }
-    if (p.kind === 'vp' && job.type !== 'chat') this.trackTurn(p);
     this.schedule();
     this.autoReview();
   }
@@ -920,7 +895,7 @@ export class Office {
   }
   autoReview() {
     const chief = this.chief();
-    if (!chief || this.busy(chief) || resting(chief)) return;
+    if (!chief || this.busy(chief)) return;
     for (const p of active(this.state)) {
       if (p === chief) continue;
       const last = this.state.jobs.find((j) => j.subject === p.id)?.time || 0;

@@ -33,7 +33,8 @@ const estimate = {
 
 test('cancelling the assignment stops pending contributions but preserves unrelated work', async () => {
   const { office, analyst, designer, answers } = team();
-  designer.breakUntil = Date.now() + 60000;
+  answers.push(new Promise(() => {}));
+  office.start(designer.id, 'chat', 'Discuss the current design');
   answers.push({ answer: 'Request design', requests: [design] });
   const job = office.start(analyst.id, 'task', 'Checkout');
   await settle();

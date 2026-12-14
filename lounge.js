@@ -458,6 +458,9 @@ export class Lounge {
       (p) =>
         !p.fired &&
         !this.office.busy(p) &&
+        !this.office.state.jobs.some(
+          (j) => j.status === 'queued' && (j.consult?.agent || j.agent) === p.id,
+        ) &&
         !this.entries.some((b) => b.pending && b.pair.includes(p.id)),
     );
   }
@@ -486,12 +489,7 @@ export class Lounge {
       (r) => r.name === team && r.number === number,
     );
     if (!room) return;
-    const idle = this.idle().filter(
-      (p) =>
-        !this.office.state.jobs.some(
-          (j) => j.status === 'queued' && (j.consult?.agent || j.agent) === p.id,
-        ),
-    );
+    const idle = this.idle();
     const here = idle.filter((p) => room.people.includes(p));
     if (!here.length || idle.length < 2) return;
     const a = pick(here),

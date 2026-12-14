@@ -67,33 +67,44 @@ test('independent work, inaccessible projects, revisions and specialists cannot 
   assert.equal(office.board.canDelegate({ ...base, agent: bsa.id }, bsa), false);
 });
 
-test('breaks keep chat and other workers available and resume queued work after restart', async (t) => {
-  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+test('a burst of VP tasks drains immediately and breaks use only idle slots', async () => {
+  const state = newOffice(),
+    [vp, bsa] = state.people;
+  const office = new Office(
+    state,
+    () => {},
+    async () => ({ answer: 'ok' }),
+  );
+  for (let i = 0; i < 5; i++) office.start(vp.id, 'task', 'Task ' + i);
+  assert.deepEqual(office.lounge.idle(), [bsa]);
+  assert.equal(office.lounge.automatic(), undefined);
+  await settle();
+  assert.ok(state.jobs.every((j) => j.status === 'delivered'));
+  assert.ok(office.lounge.automatic());
+  const next = office.start(vp.id, 'task', 'Next');
+  assert.equal(next.status, 'working');
+  assert.deepEqual(office.lounge.idle(), [bsa]);
+  await settle();
+  assert.equal(next.status, 'delivered');
+});
+
+test('ready assignments skip legacy pauses after a restart and queued staff skip coffee', async () => {
   const state = newOffice(),
     [vp, bsa] = state.people;
   const ask = async () => ({ answer: 'ok' });
   const office = new Office(state, () => {}, ask);
-  for (let i = 0; i < 4; i++) office.start(vp.id, 'task', 'Task ' + i);
+  const job = office.start(vp.id, 'task', 'Resume', null, 'You', null, { defer: true });
+  assert.deepEqual(office.lounge.idle(), [bsa]);
+  vp.breakUntil = Date.now() + 300000;
+  vp.turns = [Date.now()];
+  new Office(state, () => {}, ask);
+  assert.equal(job.status, 'working');
+  assert.equal(vp.breakUntil, undefined);
+  assert.equal(vp.turns, undefined);
   await settle();
-  assert.equal(vp.breakUntil, Date.now() + 300000);
-  assert.equal(state.jobs[0].status, 'queued');
-  clearTimeout(office.breakTimer);
-  const copy = structuredClone(state);
-  const resumed = new Office(copy, () => {}, ask);
-  const queued = copy.jobs[0];
-  const independent = resumed.start(bsa.id, 'task', 'Other work');
-  const chat = resumed.start(vp.id, 'chat', 'Delegate this');
-  await settle();
-  assert.equal(chat.status, 'done');
-  assert.equal(independent.status, 'delivered');
-  t.mock.timers.tick(299999);
-  assert.equal(queued.status, 'queued');
-  t.mock.timers.tick(1);
-  await settle();
-  assert.equal(queued.status, 'delivered');
-  assert.equal(resumed.chief().breakUntil, undefined);
+  assert.equal(job.status, 'delivered');
 });
-test('automatic VP reviews wait until the break ends', async (t) => {
+test('automatic VP evaluations start when the VP is free despite a legacy break', async (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
   const state = newOffice(),
     [vp, bsa] = state.people;
@@ -108,8 +119,6 @@ test('automatic VP reviews wait until the break ends', async (t) => {
     await settle();
     office.decide(task.id, true);
   }
-  assert.equal(state.jobs.length, 3);
-  t.mock.timers.tick(300000);
   await settle();
   assert.equal(state.jobs[0].type, 'review');
   assert.equal(state.jobs[0].status, 'done');

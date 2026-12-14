@@ -102,23 +102,33 @@ test('a manager revises, approves and releases a dependent assignment automatica
   );
   assert.ok(interactions(state, lead.id).some((g) => g.lines.some((l) => l.kind === 'Approval')));
 });
-test('VP review resumes after a break and keeps private tips off', async () => {
+test('a review starts during idle banter and keeps private tips off', async () => {
   const { office, vp, analyst } = managed(() => ({
     answer: 'Ready',
     accept: true,
     shareLessons: false,
   }));
-  vp.breakUntil = Date.now() + 10000;
+  assert.ok(office.lounge.automatic());
   const job = office.start(analyst.id, 'task', 'Prepare');
-  await settle();
-  assert.equal(job.status, 'delivered');
-  delete vp.breakUntil;
-  office.schedule();
-  office.schedule();
   await settle();
   assert.equal(job.status, 'accepted');
   assert.equal(job.learn, false);
   assert.equal(job.decisionBy, vp.id);
+});
+test('manager review drains more than three deliveries without pausing or double booking', async () => {
+  const pending = [];
+  const { office, vp, analyst } = managed(() => new Promise((resolve) => pending.push(resolve)));
+  const jobs = Array.from({ length: 5 }, (_, i) => office.start(analyst.id, 'task', 'Item ' + i));
+  await settle();
+  for (const job of jobs) {
+    assert.equal(job.reviewing, vp.id);
+    assert.equal(pending.length, 1);
+    assert.ok(!office.lounge.idle().includes(vp));
+    pending.shift()({ accept: true, answer: 'Verified' });
+    await settle();
+    assert.equal(job.status, 'accepted');
+  }
+  assert.ok(office.lounge.idle().includes(vp));
 });
 test('failed decisions never approve a delivery and can be retried without redoing work', async () => {
   const { office, analyst, calls } = managed(() => ({ answer: 'Incomplete' }));

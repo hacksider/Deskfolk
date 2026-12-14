@@ -129,22 +129,24 @@ test('delegated work waits for its lead and a busy specialist without double boo
     new Promise((resolve) => (finish = resolve)),
     accept,
   );
-  lead.breakUntil = Date.now() + 120000;
+  const busy = office.busy.bind(office);
+  const occupied = new Set([lead]);
+  office.busy = (person) => occupied.has(person) || busy(person);
   const job = office.start(lead.id, 'task', 'Ship');
   assert.equal(job.status, 'queued');
-  delete lead.breakUntil;
+  occupied.delete(lead);
   office.schedule();
-  lead.breakUntil = Date.now() + 120000;
+  occupied.add(lead);
   await settle();
   assert.equal(job.status, 'delivered');
   assert.equal(calls.length, 2);
-  analyst.breakUntil = Date.now() + 120000;
-  delete lead.breakUntil;
+  occupied.add(analyst);
+  occupied.delete(lead);
   office.schedule();
   await settle();
   assert.equal(job.reviewHelp.to, analyst.id);
   assert.equal(calls.length, 3);
-  delete analyst.breakUntil;
+  occupied.delete(analyst);
   office.schedule();
   office.schedule();
   await settle();

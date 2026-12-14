@@ -33,7 +33,7 @@ export function dispatchReviews(office) {
     const lead = available.find(
       (p) =>
         rank(p, author, job) <= (top === -1 ? -1 : Math.max(top, 2)) &&
-        (job.reviewHelp || (!office.busy(p) && !(p.breakUntil > Date.now()))),
+        (job.reviewHelp || !office.busy(p)),
     );
     if (!lead) continue;
     if (job.reviewHelp) {
@@ -43,7 +43,7 @@ export function dispatchReviews(office) {
         job.reviewError = 'Review participant unavailable. Check access and retry the review.';
         continue;
       }
-      if (office.busy(peer) || peer.breakUntil > Date.now()) continue;
+      if (office.busy(peer)) continue;
       job.reviewing = peer.id;
       queueMicrotask(() => answerReview(office, job, lead, peer));
       continue;
@@ -126,7 +126,6 @@ async function answerReview(office, job, lead, peer) {
     office.board.event(job, peer.id, lead.id, reply, 'Review reply');
     office.board.note(lead, job, peer.name + ' replied. ' + reply);
     delete job.reviewHelp;
-    if (peer.kind === 'vp') office.trackTurn(peer);
   } catch (error) {
     if (current()) job.reviewError = error.message;
   } finally {
@@ -215,7 +214,6 @@ async function review(office, job, lead, blocker) {
     }
     if (result?.clarification) {
       askForEvidence(office, job, lead, result.clarification, remaining);
-      if (lead.kind === 'vp') office.trackTurn(lead);
       return;
     }
     if (typeof result?.accept !== 'boolean' || !result.answer?.trim())
@@ -223,7 +221,6 @@ async function review(office, job, lead, blocker) {
     const note = result.answer.trim().slice(0, 1800);
     if (blocker) {
       delete job.reviewing;
-      if (lead.kind === 'vp') office.trackTurn(lead);
       office.board.note(lead, job, 'Risk decision. ' + note);
       if (result.accept && (job.riskAttempts || 0) < 2) {
         job.riskAttempts = (job.riskAttempts || 0) + 1;
@@ -248,7 +245,6 @@ async function review(office, job, lead, blocker) {
     job.decisionBy = lead.id;
     job.decisionNote = note;
     delete job.reviewing;
-    if (lead.kind === 'vp') office.trackTurn(lead);
     office.board.note(
       lead,
       job,

@@ -120,9 +120,11 @@ test('a named repository in owner chat gives the entire VP plan automatic projec
 
 test('switching explicit grants back to automatic restores existing work, including after restart', async (t) => {
   const { office, id, vp, dev, state, replies, start } = fixture(t, 'read');
-  dev.breakUntil = Date.now() + 60000;
-  const fix = start(),
-    review = office.start(dev.id, 'task', 'Review sum', null, 'You', null, { projectId: id });
+  const fix = start({ defer: true }),
+    review = office.start(dev.id, 'task', 'Review sum', null, 'You', null, {
+      projectId: id,
+      defer: true,
+    });
   assert.equal(fix.permission, 'read');
   office.projects.configure({ id, automatic: true });
   assert.equal(fix.permission, 'edit');
@@ -131,7 +133,6 @@ test('switching explicit grants back to automatic restores existing work, includ
   assert.equal(office.projects.allowed(id, vp.id), false);
   const copy = structuredClone(state);
   copy.projects[0].grants = {};
-  delete copy.people[1].breakUntil;
   replies.push(read, edit, { result });
   new Office(copy, () => {}, office.ask);
   await settle();
