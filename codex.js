@@ -1,5 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,6 +10,7 @@ const schema = fileURLToPath(new URL('./vp.schema.json', import.meta.url));
 const seatingSchema = fileURLToPath(new URL('./seating.schema.json', import.meta.url));
 const taskSchema = fileURLToPath(new URL('./task.schema.json', import.meta.url));
 const projectSchema = fileURLToPath(new URL('./project.schema.json', import.meta.url));
+const reader = fileURLToPath(new URL('./skill-reader.mjs', import.meta.url));
 
 // The desktop app adds Codex to its own PATH, but Explorer may not inherit it.
 export function findCodex() {
@@ -38,15 +41,34 @@ export function findCodex() {
 }
 const binary = findCodex();
 
-function run(args, input = '', timeout = 180000) {
+function run(args, input = '', timeout = 180000, cwd = tmpdir()) {
   return new Promise((resolve, reject) => {
     const env = { ...process.env };
     for (const key of ['OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL', 'CODEX_THREAD_ID'])
       delete env[key];
-    const child = spawn(binary, args, { env, windowsHide: true, timeout });
+    const child = spawn(binary, args, { env, cwd, windowsHide: true, timeout });
     let out = '',
       err = '';
-    child.stdout.setEncoding('utf8').on('data', (s) => (out += s));
+    const toolsUsed = new Set();
+    if (args.includes('--json')) {
+      createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
+        // Do not retain raw tool arguments, results or intermediate messages.
+        try {
+          const { type, item } = JSON.parse(line);
+          if (type !== 'item.completed') return;
+          if (item.type === 'agent_message') out = item.text;
+          if (
+            item.type === 'mcp_tool_call' &&
+            item.status === 'completed' &&
+            !item.result?.isError &&
+            typeof item.tool === 'string'
+          )
+            toolsUsed.add(item.tool.slice(0, 100));
+        } catch {
+          /* Skip non-event output from the CLI. */
+        }
+      });
+    } else child.stdout.setEncoding('utf8').on('data', (s) => (out += s));
     child.stderr.setEncoding('utf8').on('data', (s) => (err = (err + s).slice(-4000)));
     child.on('error', () =>
       reject(Error('Cannot start Codex. Install the Codex CLI and add it to PATH.')),
@@ -54,7 +76,7 @@ function run(args, input = '', timeout = 180000) {
     child.stdin.on('error', () => {});
     child.stdin.end(input);
     child.on('close', (code, signal) => {
-      if (code === 0) return resolve({ out: out.trim(), err });
+      if (code === 0) return resolve({ out: out.trim(), err, toolsUsed: [...toolsUsed] });
       if (signal) return reject(Error('Timed out. Please try a smaller request.'));
       const detail = err
         .split('\n')
@@ -79,12 +101,10 @@ export async function connected() {
   }
 }
 
-export async function ask(prompt, structured = false) {
-  if (!(await connected())) throw Error('Open Codex and sign in with ChatGPT, then retry.');
+export function employeeArgs(structured) {
   const args = [
     'exec',
-    '--ignore-user-config',
-    '--ignore-rules',
+    '--json',
     '--ephemeral',
     '--skip-git-repo-check',
     '--sandbox',
@@ -93,12 +113,24 @@ export async function ask(prompt, structured = false) {
     model,
     '--color',
     'never',
-    '--disable',
+    '--enable',
     'apps',
+    '--enable',
+    'plugins',
     '--disable',
     'shell_tool',
     '--disable',
     'multi_agent',
+    '-c',
+    'apps._default.default_tools_approval_mode="writes"',
+    '-c',
+    'apps._default.destructive_enabled=false',
+    '-c',
+    'mcp_servers.node_repl.enabled=false',
+    '-c',
+    'mcp_servers.deskfolk_skills.command=' + JSON.stringify(process.execPath),
+    '-c',
+    'mcp_servers.deskfolk_skills.args=' + JSON.stringify([reader]),
     '-c',
     'web_search="disabled"',
     '-c',
@@ -117,12 +149,28 @@ export async function ask(prompt, structured = false) {
             ? seatingSchema
             : schema,
     );
-  const { out } = await run([...args, '-'], prompt);
+  return [...args, '-'];
+}
+
+export async function ask(prompt, structured = false) {
+  if (!(await connected())) throw Error('Open Codex and sign in with ChatGPT, then retry.');
+  const dir = mkdtempSync(join(tmpdir(), 'deskfolk-run-'));
+  let result;
+  try {
+    result = await run(employeeArgs(structured), prompt, 180000, dir);
+  } finally {
+    try {
+      rmdirSync(dir);
+    } catch {
+      /* Leave any unexpected files intact. */
+    }
+  }
+  const { out, toolsUsed } = result;
   if (!out) throw Error('Codex returned no result. Retry the request.');
-  if (!structured) return { answer: out };
+  if (!structured) return { answer: out, toolsUsed };
   try {
     const result = JSON.parse(out);
-    if (structured === 'project' || result.answer?.trim()) return result;
+    if (structured === 'project' || result.answer?.trim()) return { ...result, toolsUsed };
   } catch {}
   throw Error('The employee returned an incomplete response. Please retry.');
 }

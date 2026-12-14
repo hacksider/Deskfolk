@@ -1,4 +1,4 @@
-# Deskfolk 1.8.0
+# Deskfolk 1.9.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -49,6 +49,14 @@ Click an employee at their desk or on their team card to open **Interactions**. 
 
 Choose **Coffee break**, a teammate and a topic for a random local exchange. Both participants keep the conversation in their history. Banter and breaks use zero model tokens, work offline and stay out of work prompts, performance statistics and reviews. Older AI breaks remain in history. Switch to **Chat** to message an employee using your subscription.
 
+## Plugins and skills
+
+All employees can use enabled [Codex plugins](https://developers.openai.com/codex/plugins/), connected ChatGPT apps and [installed skills](https://developers.openai.com/codex/skills/) on office requests. Ask for a specific tool or let the employee choose. For example, “Use the GitHub plugin to summarize the public Deskfolk repository.” Expand **Tools used** on the reply or assignment to see completed tool names reported by Codex. Deskfolk discards raw tool events. The employee’s reply can include retrieved information.
+
+Employees share your local Codex account, its enabled plugins, permissions and service limits. Only connect services you trust. Relevant queries can go to those services. Deskfolk asks employees to keep office records private and use the project interface for repository work. Git grants apply to Deskfolk’s local Git interface. They do not configure access on third-party services.
+
+Each run uses an ephemeral working directory, read-only sandbox and disabled shell. A local read-only tool provides installed skill guides and their Markdown or text references. Skills requiring scripts, interactive approvals, file writes or unavailable services may be limited. The CLI runs non-interactively. App writes default to requiring approval, tools marked destructive default to disabled, and existing per-app and managed policies apply. No plugins or skills are called by the local social simulator.
+
 ## Learning from employees
 
 Employees can suggest a short reusable technique with a finished assignment. In **Tasks**, read the suggestion and choose **Accept & learn** to use it on similar work, or **Accept only** to approve the delivery without sharing the suggestion. **Team → Team lessons** shows each suggestion from accepted tasks. Open its source to stop or resume reuse. Turning a lesson off keeps the original record.
@@ -88,7 +96,7 @@ Employees inspect UTF-8 text, make exact replacements and add text files in up t
 
 Direct chats and office work use local Codex with **GPT-6.3 Astra** and **high** reasoning. The app checks ChatGPT login and does not require a separate API key. Usage counts toward your plan, including project tasks, handoffs, consultations, revisions, and automatic reviews. There is no fallback model. Internet access and model entitlement are required for AI requests. Browsing the office, opening the dashboard, and simulated social scenes use no model tokens.
 
-Deskfolk handles plans, analysis, drafts and local Git changes. Each request starts a fresh read-only Codex process with the employee’s profile. Deskfolk handles authorized Git operations. Chat includes up to 16 recent messages in scope. Tracked tasks use their own discussion and approved inputs (up to 12,000 characters per delivery). The VP sees project reports and work samples only for authorized projects.
+Deskfolk handles plans, analysis, drafts and local Git changes. Each office request starts a fresh Codex process with the employee’s profile. Deskfolk handles authorized Git operations. Chat includes up to 16 recent messages in scope. Tracked tasks use their own discussion and approved inputs (up to 12,000 characters per delivery). The VP sees project reports and work samples only for authorized projects.
 
 The server listens on loopback only. On Windows the default office lives in `%LOCALAPPDATA%\Deskfolk\Offices\<installation-id>\office.json`. Other systems use the local data directory. The ID derives from the installation path. Moving or renaming the installation changes the ID. The server prints the exact location at startup. To choose another directory, set `DESKFOLK_DATA` to a path outside any Git repository. Stop the server before copying or restoring the file.
 

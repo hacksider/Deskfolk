@@ -271,6 +271,10 @@ function coffee(id) {
     setPanel('interactions', 'fun');
   });
 }
+function toolSummary(job) {
+  if (!job?.toolsUsed?.length) return '';
+  return `<details class="used-tools"><summary>Tools used · ${job.toolsUsed.length}</summary>${job.toolsUsed.map((name) => '<small>' + esc(name) + '</small>').join('')}</details>`;
+}
 function renderChat() {
   const p = current(),
     busy = p && working(p);
@@ -306,6 +310,7 @@ function renderChat() {
           return (
             stamp +
             `<div class="message ${m.sender ? 'mine' : ''}"><div class="bubble rich">${m.sender ? esc(m.text) : rich(m.text)}</div>
+      ${m.result && !m.hire ? toolSummary(getJob(m.result)) : ''}
       ${action}${!m.hire && (m.result || m.error) && getJob(m.result || m.error)?.productivity ? button('productivity', 'View productivity', 'chart-column', m.result || m.error, 'link') : ''}<div class="meta">${m.sender && m.sender !== 'You' ? esc(m.sender) + ' · ' : ''}${time(m.time)}
       ${m.sender || m.error ? '' : `<button title="Read aloud" aria-label="Read aloud" data-action="speak" data-id="${i}">${icon('volume-2')}</button><button title="Copy message" aria-label="Copy message" data-action="copy" data-id="${i}">${icon('copy')}</button>`}</div></div>`
           );
@@ -1134,6 +1139,7 @@ function jobDetails(id) {
       esc(j.brief) +
       '</p>' +
       gitStatus(j) +
+      toolSummary(j) +
       activity(j) +
       (j.result
         ? '<div class="rich">' +
@@ -1157,6 +1163,8 @@ function preferences() {
     `<div class="line"><b>${brand}</b><span class="pill">High reasoning</span></div>
     <p>${dot(!state.online)} ${state.online ? 'Signed in through ChatGPT' : 'Open Codex and sign in with ChatGPT'}</p>
     <p class="sub">Chat, assignments, project work, consultations and reviews use your subscription. Relevant context goes to OpenAI. Fun is simulated locally. Team lessons use existing work requests.</p>
+    <div class="line"><b>Plugins &amp; skills</b><span class="pill">All employees</span></div>
+    <small>Employees can use connected apps and installed skills through your Codex account. Tool availability depends on your sign-in and permissions. Actions that require interactive approval may be blocked.</small>
     <div class="line"><b>VP breaks</b><span class="pill">${onBreak(chief()) ? 'Until ' + time(chief().breakUntil) : '5 minutes'}</span></div>
     <small>After three work turns in 15 minutes, the VP pauses tasks, consultations and automatic reviews. You can still chat and delegate.</small>
     <label class="line">VP can hire<input type="checkbox" id="vpHiring" ${state.requireApproval ? '' : 'checked'}></label>

@@ -1355,6 +1355,17 @@ dialog:has(.patch) {
 #quick[hidden] {
   display: none;
 }
+.used-tools {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.used-tools summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--violet);
+}
 #views {
   margin: 14px 16px 0;
   background: #f1f2f8;
