@@ -109,7 +109,7 @@ Remembering a Git report does not switch branches or merge code. Use a prerequis
 
 Direct employee chats also recognize clear commands such as “Please fix the checkout in Sample App” or “Review Sample App”. They become tracked project tasks. Casual questions and requests for opinions stay in chat. You can always select a project explicitly.
 
-When you name one connected repository in a task or a message to your VP, Deskfolk matches its name automatically. Spaces, hyphens, and case can vary. For a single-word name, include a cue such as “project” or “repo”. Choose **No project** to opt out. If several names match, select the intended project. A VP plan inherits the selected repository, including work for new hires. Your explicit read-only and exclusion settings still apply.
+When you name one connected repository in a task or a message to your VP, Deskfolk matches its name automatically. Spaces, hyphens, and case can vary. A Git or project cue also lets you use a unique acronym such as “ERP” in “Example-ERP”. A coding follow-up like “also add a batch file to run it” can use the preceding project chat with that VP for 30 minutes. Choose **No project** to opt out. If several names match, select the intended project. A VP plan inherits the selected repository, including work for new hires. Your explicit read-only and exclusion settings still apply.
 
 Automatic access includes editing on implementation assignments. Deskfolk restores active Git grants when the office reopens and when you save access settings. A review or consultation stays read-only. Employees submit file edits through Deskfolk's Git interface even though the model's own shell is read-only.
 

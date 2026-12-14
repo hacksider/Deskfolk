@@ -178,6 +178,35 @@ test('name matching fails closed for ambiguous names and honors opt-outs, exclus
   assert.equal(office.projects.allowed(id, dev.id), false);
 });
 
+test('a unique project acronym and recent VP follow-up keep delegated code in the Git workspace', async (t) => {
+  const { office, id, dev, vp, replies, state, calls } = fixture(t);
+  office.projects.configure({ id, automatic: true });
+  office.projects.get(id).name = 'Example-ERP';
+  assert.equal(office.projects.match('What does ERP mean?'), undefined);
+  replies.push({ answer: 'Ready' });
+  const first = office.start(vp.id, 'chat', 'Please commit changes on the Git repo for the erp');
+  await settle();
+  assert.equal(first.projectId, id);
+  replies.push({ answer: 'Delegating', plan: [
+    { id: dev.id, brief: 'Implement a launcher', after: [], permission: 'edit' },
+  ] }, { result });
+  const next = office.start(vp.id, 'chat', 'I also want a single batch file to run it without pushing');
+  await settle();
+  const task = state.jobs.find((j) => j.planId === next.id);
+  assert.equal(task.projectId, id);
+  assert.equal(task.permission, 'edit');
+  assert.equal(task.localOnly, true);
+  assert.ok(task.git.base);
+  assert.match(calls.at(-1).prompt, /"branch":"main"/);
+  assert.match(calls.at(-1).prompt, /"staged":0,"unstaged":0,"untrackedEntries":0/);
+  assert.equal(office.projects.match('Build it in another project', vp.id), undefined);
+  next.time -= 31 * 60000;
+  assert.equal(office.projects.match('Please continue it', vp.id), undefined);
+  office.projects.createOfficeProject('Other-ERP');
+  assert.throws(() => office.projects.match('commit the ERP project'), /Several projects/);
+  assert.equal(office.projects.match('commit Example ERP'), id);
+});
+
 test('a direct implementation command in chat uses Git while personal opinions and opt-outs stay in chat', async (t) => {
   const { office, id, dev, replies } = fixture(t);
   office.projects.configure({ id, automatic: true });

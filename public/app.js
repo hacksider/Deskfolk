@@ -418,7 +418,7 @@ function renderChat() {
   const accessible = projects().filter((project) => accessFor(project, selected));
   destination.innerHTML =
     (accessible.some((x) => x.kind !== 'office' && x.automatic)
-      ? '<option value="">Auto · Match Git project by name</option><option value="none" ' +
+      ? '<option value="">Auto · Project name or recent VP follow-up</option><option value="none" ' +
         (previous === 'none' ? 'selected' : '') +
         '>Chat · No project</option>'
       : '<option value="">Chat · No project</option>') +

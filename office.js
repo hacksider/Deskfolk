@@ -445,6 +445,7 @@ export class Office {
       status: 'working',
     };
     if (type === 'chat' && p.kind === 'vp') {
+      if (options.noProject) job.noProject = true;
       if (options.advice === true) job.advice = true;
       job.canHire = !job.advice && !this.state.requireApproval;
     }
@@ -463,7 +464,7 @@ export class Office {
               job.brief,
             ))))
     ) {
-      const match = this.projects.match(job.brief);
+      const match = this.projects.match(job.brief, p.kind === 'vp' && type === 'chat' ? p.id : null);
       if (match) {
         options = { ...options, projectId: match };
         job.matchedProject = true;
@@ -489,7 +490,7 @@ export class Office {
       // A revision quotes the employee's report. Only the owner's instruction sets policy.
       const direct = source === 'You' && !manager && !options.previous && !options.requestFor;
       job.localOnly = !!options.localOnly || (direct &&
-        /\b(local[ -]only|keep (?:it )?local|no push|do not push|don['’]t push|never push|do not publish|don['’]t publish)\b/i.test(job.brief));
+        /\b(local[ -]only|keep (?:it )?local|no push|without (?:pushing|publishing)|(?:do not|don['’]t|never) (?:push|publish))\b/i.test(job.brief));
       if (direct && /^\/push\s+/i.test(job.brief)) {
         check(project.kind !== 'office', 'Use /push only with a Git repository.');
         job.pushTarget = this.projects.pushTarget(project.id);

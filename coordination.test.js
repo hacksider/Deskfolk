@@ -4,6 +4,20 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { Office, newOffice } from './office.js';
 import { interactions } from './public/interactions.js';
 
+test('accepted long matrices retain their final scenarios within the shared input budget', async () => {
+  const { bsa, assign, office } = team();
+  const input = assign(bsa, 'Write a matrix');
+  await settle();
+  input.result = 'x'.repeat(19000) + 'Final scenario';
+  office.decide(input.id, true);
+  const job = assign(bsa, 'Reconcile', { depends: [input.id] });
+  assert.match(office.board.context(job).join(' '), /Final scenario","truncated":false/);
+  input.result = 'x'.repeat(25000) + 'Outside the limit';
+  const capped = office.board.context(job).join(' ');
+  assert.doesNotMatch(capped, /Outside the limit/);
+  assert.match(capped, /"truncated":true/);
+});
+
 test('an employee can ask the owner on solo work and resume after restart', async () => {
   const { bsa, assign, state, calls } = team(() => ({
     answer: 'Waiting',

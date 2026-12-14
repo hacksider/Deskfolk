@@ -284,8 +284,16 @@ export class TaskBoard {
   }
   context(job) {
     const previous = job.previous && this.task(job.previous);
-    const inputs = job.depends.map((id) => {
-      const j = this.task(id);
+    const sources = job.depends.map((id) => this.task(id));
+    // Share the existing ten-input budget so short reports leave room for longer matrices.
+    let remaining = 120000;
+    const limits = new Map();
+    for (const j of [...sources].sort((a, b) => a.result.length - b.result.length)) {
+      const size = Math.min(j.result.length, 24000, Math.floor(remaining / (sources.length - limits.size)));
+      limits.set(j.id, size);
+      remaining -= size;
+    }
+    const inputs = sources.map((j) => {
       // Revision prompts include private corrections and rejected drafts.
       let original = j;
       const seen = new Set();
@@ -296,8 +304,8 @@ export class TaskBoard {
       return {
         by: this.name(j.agent),
         brief: original.previous ? '' : text(original.brief, 800),
-        delivery: j.result.slice(0, 12000),
-        truncated: j.result.length > 12000,
+        delivery: j.result.slice(0, limits.get(j.id)),
+        truncated: j.result.length > limits.get(j.id),
         report: j.report,
         next: j.next,
         issues: j.issues.slice(-10).map(({ message, resolution }) => ({ message, resolution })),
