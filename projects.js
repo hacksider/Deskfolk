@@ -167,6 +167,7 @@ export class Projects {
   constructor(office) {
     this.office = office;
     this.items = office.state.projects ??= [];
+    for (const project of this.items) project.automatic ??= true;
   }
   get(id) {
     const project = this.items.find((p) => p.id === id);
@@ -183,7 +184,22 @@ export class Projects {
       throw Error('Project access is missing or revoked. Update permissions in Projects.');
     return project;
   }
-  configure({ id, path, grants }) {
+  // Eligibility is not an active grant. Activate only on assignment or consultation.
+  eligible(id, agent) {
+    const project = this.get(id);
+    if (project.blocked?.includes(agent)) return;
+    return project.grants[agent] || (project.automatic ? 'auto' : undefined);
+  }
+  activate(id, agent) {
+    this.office.person(agent);
+    const access = this.eligible(id, agent);
+    if (!access) throw Error('Project access is blocked for this employee.');
+    this.get(id).grants[agent] = access;
+    return access;
+  }
+  configure({ id, path, grants, automatic = grants === undefined, blocked = [] }) {
+    if (!Array.isArray(blocked)) throw Error('Invalid exclusions.');
+    for (const agent of blocked) this.office.person(agent);
     const access = {};
     for (const [agent, mode] of Object.entries(grants || {})) {
       this.office.person(agent);
@@ -199,6 +215,12 @@ export class Projects {
       project = { ...info, id: randomUUID() };
       this.items.push(project);
     }
+    project.automatic = automatic === true;
+    project.blocked = [...new Set(blocked)];
+    if (project.automatic)
+      for (const [agent, mode] of Object.entries(project.grants || {}))
+        if (mode === 'auto' && !access[agent]) access[agent] = 'auto';
+    for (const agent of blocked) delete access[agent];
     project.grants = access;
     this.office.save();
     return project.id;
@@ -233,13 +255,13 @@ export class Projects {
       throw Error('Project location changed. Reconnect the repository.');
     const base = baseFor(job, this.office, root, info.head);
     const files = list(root, base);
-    const edit = !job.consult && job.permission === 'edit' && project.grants[p.id] === 'edit';
+    const edit = !job.consult && job.permission === 'edit' && project.grants[p.id] !== 'read';
     if (!job.consult && job.permission === 'edit' && !edit)
       throw Error('Edit permission was revoked.');
     const guard = () => {
       const current = this.require(job.projectId, p.id);
       this.require(job.projectId, job.agent);
-      if (edit && current.grants[p.id] !== 'edit') throw Error('Edit permission was revoked.');
+      if (edit && current.grants[p.id] === 'read') throw Error('Edit permission was revoked.');
     };
     const watch = new Set();
     const eligible = [...files.keys()].filter(

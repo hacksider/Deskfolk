@@ -59,6 +59,59 @@ const edit = {
   result,
 };
 
+test('automatic access covers a new hire in the same VP plan and read-only consultation', async (t) => {
+  const { office, state, id, vp, dev, replies, calls } = fixture(t);
+  office.projects.configure({ id, automatic: true });
+  assert.deepEqual(office.projects.get(id).grants, {});
+  replies.push(
+    {
+      answer: 'Assigned',
+      hires: [
+        {
+          name: 'Rose',
+          role: 'Engineer',
+          trait: 'Clear',
+          method: 'Test first',
+          reason: 'Implementation',
+        },
+      ],
+      plan: [{ id: 'new:1', brief: 'Fix sum', permission: 'edit', after: [] }],
+    },
+    { result: { answer: 'Question', consult: { id: dev.id, question: 'What is expected?' } } },
+    { result: { answer: 'Addition' } },
+    read,
+    edit,
+  );
+  office.start(vp.id, 'chat', 'Implement addition', null, 'You', null, { projectId: id });
+  await settle();
+  const job = state.jobs[0];
+  assert.equal(job.agent, state.people[2].id);
+  assert.equal(job.status, 'delivered', job.error);
+  assert.ok(job.git.commit);
+  assert.match(calls[2].prompt, /Read only/);
+  assert.equal(office.projects.allowed(id, dev.id), true);
+  office.projects.configure({ id, automatic: true, blocked: [dev.id] });
+  assert.equal(office.projects.allowed(id, dev.id), false);
+  assert.throws(
+    () => office.start(dev.id, 'task', 'Read', null, 'You', null, { projectId: id }),
+    /blocked/,
+  );
+});
+test('automatic project assignment respects read limits and revocation before commit', async (t) => {
+  const { office, id, dev, replies, start, git } = fixture(t);
+  office.projects.configure({ id, automatic: true });
+  replies.push(edit);
+  const review = office.start(dev.id, 'task', 'Review sum', null, 'You', null, { projectId: id });
+  await settle();
+  assert.equal(review.permission, 'read');
+  assert.match(review.error, /Read-only/);
+  replies.push({ result, edits: [{ path: 'sample.txt', find: '', replace: 'example' }] });
+  const job = start();
+  office.projects.configure({ id, automatic: true, blocked: [dev.id] });
+  await settle();
+  assert.match(job.error, /revoked/);
+  assert.equal(git('branch'), '* main');
+});
 test('a project employee commits on an isolated branch without touching local edits or the index', async (t) => {
   const { office, path, git, replies, start, calls } = fixture(t);
   writeFileSync(join(path, 'sum.cjs'), 'STAGED');

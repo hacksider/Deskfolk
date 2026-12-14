@@ -178,7 +178,8 @@ const timeline = $('#timeline');
 function renderConversations(p) {
   const visible = !!p && panel === 'interactions';
   form.hidden = visible && filter === 'fun';
-  $('#destination').hidden = form.hidden || !projects().some((project) => project.grants[p?.id]);
+  $('#destination').hidden =
+    form.hidden || !projects().some((project) => accessFor(project, p?.id));
   if (form.hidden) stopVoice();
   const views = $('#views'),
     filters = $('#filters');
@@ -330,13 +331,13 @@ function renderChat() {
     history.scrollTop = history.scrollHeight;
   const destination = $('#destination');
   const previous = history.dataset.agent === selected ? destination.value : '';
-  const accessible = projects().filter((project) => project.grants[selected]);
+  const accessible = projects().filter((project) => accessFor(project, selected));
   destination.innerHTML =
     '<option value="">Chat · No project</option>' +
     accessible
       .map(
         (project) =>
-          `<option value="${project.id}" ${previous === project.id ? 'selected' : ''}>${p.kind === 'vp' ? 'Plan & delegate' : project.grants[selected] === 'edit' ? 'Edit task' : 'Read task'} · ${esc(project.name)}</option>`,
+          `<option value="${project.id}" ${previous === project.id ? 'selected' : ''}>${p.kind === 'vp' ? 'Plan & delegate' : accessFor(project, selected) === 'auto' ? 'Auto access' : project.grants[selected] === 'edit' ? 'Edit task' : 'Read task'} · ${esc(project.name)}</option>`,
       )
       .join('');
   history.dataset.agent = selected;
@@ -647,23 +648,32 @@ function submit(fn) {
 }
 const projects = () => state.projects || [];
 const getProject = (id) => projects().find((p) => p.id === id);
+function accessFor(project, id) {
+  if (!id || !project || project.blocked?.includes(id)) return '';
+  return project.grants[id] || (project.automatic ? 'auto' : '');
+}
 function projectsList() {
   show(
     'Git projects',
-    `<p class="sub">Connect a trusted local repository. Choose who can inspect code or commit changes to a separate local branch.</p>
+    `<p class="sub">Connect a trusted local repository. Access activates on assignment, including for new hires. Changes stay on local branches.</p>
     ${projects()
       .map(
         (
           p,
         ) => `<article class="repo"><h3>${icon('folder-git-2')}${esc(p.name)}</h3><small>${esc(p.path)}</small>
-      <p>${
+      <p>${p.automatic ? 'Automatic access · Current participants<br>' : ''}${
         live()
           .filter((a) => p.grants[a.id])
-          .map((a) => esc(a.name) + ' · ' + (p.grants[a.id] === 'edit' ? 'Edit' : 'Read'))
-          .join('<br>') || 'No employee access'
+          .map(
+            (a) =>
+              esc(a.name) +
+              ' · ' +
+              (p.grants[a.id] === 'auto' ? 'Auto' : p.grants[a.id] === 'edit' ? 'Edit' : 'Read'),
+          )
+          .join('<br>') || 'None yet'
       }</p>
-      <div class="row">${button('access', 'Access', 'settings-2', p.id, 'outline')}${p.grants[chief()?.id] ? button('planProject', 'Plan with VP', 'network', p.id, 'outline') : ''}
-      ${Object.keys(p.grants).length ? button('projectTask', 'New task', 'plus', p.id, 'primary') : ''}</div></article>`,
+      <div class="row">${button('access', 'Access', 'settings-2', p.id, 'outline')}${accessFor(p, chief()?.id) ? button('planProject', 'Plan with VP', 'network', p.id, 'outline') : ''}
+      ${live().some((a) => accessFor(p, a.id)) ? button('projectTask', 'New task', 'plus', p.id, 'primary') : ''}</div></article>`,
       )
       .join('')}
     <div class="row">${button('access', 'Connect project', 'plus', '', 'primary')}</div>`,
@@ -676,15 +686,17 @@ function permissionForm(id) {
     project ? 'Project access' : 'Connect project',
     `<form id="permissions">
     ${project ? '<p class="sub">' + esc(project.path) + '</p>' : '<label>Local Git root<input name="path" required placeholder="F:\\git\\my-project" autocomplete="off"></label>'}
-    <p class="sub">Read lets an employee inspect committed text files. Edit also lets them create local commits on task branches. No automatic merges or pushes.</p>
+    <p class="sub">Automatic access lets assigned employees inspect files and create local task branches. Consultants can only read. No automatic merges or pushes.</p>
+    <details><summary>Access exceptions (optional)</summary>
     ${live()
       .map(
         (
           p,
         ) => `<label class="permission">${face(p)}<span>${esc(p.name)}<small>${esc(p.role)}</small></span>
       <select name="${p.id}" aria-label="Access for ${esc(p.name)}">${[
-        ['', 'No access'],
-        ['read', 'Read'],
+        ['auto', 'Automatic'],
+        ['blocked', 'No access'],
+        ['read', 'Read only'],
         ['edit', 'Edit'],
       ]
         .map(
@@ -692,7 +704,7 @@ function permissionForm(id) {
             '<option value="' +
             k +
             '" ' +
-            (project?.grants[p.id] === k ? 'selected' : '') +
+            ((project ? accessFor(project, p.id) || 'blocked' : 'auto') === k ? 'selected' : '') +
             '>' +
             v +
             '</option>',
@@ -700,16 +712,26 @@ function permissionForm(id) {
         .join('')}</select></label>`,
       )
       .join('')}
-    <p class="sub">File names and requested code go to OpenAI through your ChatGPT login. Only connect code you’re authorized to share. Keep secrets out of committed files.</p>
+    </details><p class="sub">File names and requested code go to OpenAI through your ChatGPT login. Only connect code you’re authorized to share. Keep secrets out of committed files.</p>
     <div class="row">${project ? button('disconnect', 'Disconnect', 'unlink', id, 'danger') : button('projects', 'Back', 'arrow-left')}<button class="primary">${project ? 'Save access' : 'Connect project'}</button></div></form>`,
   );
   $('#permissions').onsubmit = submit(async (d) => {
     const grants = Object.fromEntries(
       live()
-        .filter((p) => d[p.id])
+        .filter((p) => ['read', 'edit'].includes(d[p.id]))
         .map((p) => [p.id, d[p.id]]),
     );
-    await update({ action: 'configureProject', id, path: d.path, grants });
+    const blocked = live()
+      .filter((p) => d[p.id] === 'blocked')
+      .map((p) => p.id);
+    await update({
+      action: 'configureProject',
+      id,
+      path: d.path,
+      grants,
+      automatic: true,
+      blocked,
+    });
     projectsList();
   });
 }
@@ -718,7 +740,7 @@ function planProject(id) {
   show(
     'Plan with ' + first(chief()),
     `<form id="planning"><label>Goal for ${esc(p.name)}<textarea name="brief" required maxlength="12000" placeholder="Have the team investigate, implement and review…"></textarea></label>
-    <p class="sub">Your VP can start up to five tasks using the permissions you granted. Project work stays on local branches. You approve handoffs in Tasks.</p>
+    <p class="sub">Your VP can hire and assign up to five tasks. Project access is automatic unless restricted. Changes stay on local branches.</p>
     <div class="row"><button class="primary">Plan and delegate</button></div></form>`,
   );
   $('#planning').onsubmit = submit(async (d) => {
@@ -742,17 +764,19 @@ function chooseProject() {
   if (!select) return;
   const refresh = () => {
     const project = getProject(select.value);
-    for (const o of f.elements.who.options) o.disabled = !!project && !project.grants[o.value];
+    for (const o of f.elements.who.options) o.disabled = !!project && !accessFor(project, o.value);
     if (!f.elements.who.selectedOptions[0] || f.elements.who.selectedOptions[0].disabled)
       f.elements.who.value = [...f.elements.who.options].find((o) => !o.disabled)?.value || '';
-    const permission = project?.grants[f.elements.who.value];
+    const permission = accessFor(project, f.elements.who.value);
     $('#scope').textContent = !project
       ? ''
-      : permission === 'edit'
-        ? 'Edit access · Changes go to a new local branch.'
-        : permission === 'read'
-          ? 'Read access · Inspection and reporting only.'
-          : 'Grant employee access in Projects first.';
+      : permission === 'auto'
+        ? 'Automatic access · Changes stay on a local task branch.'
+        : permission === 'edit'
+          ? 'Edit access · Changes go to a new local branch.'
+          : permission === 'read'
+            ? 'Read access · Inspection and reporting only.'
+            : 'Grant employee access in Projects first.';
     for (const box of f.querySelectorAll('[name=depends]')) {
       const input = getJob(box.value);
       box.disabled = !!input.projectId && input.projectId !== select.value;

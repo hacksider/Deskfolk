@@ -1,4 +1,4 @@
-# Deskfolk 2.2.0
+# Deskfolk 2.3.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -19,7 +19,7 @@ From a terminal, run `npm ci` and `npm start`. Run `npm test` to exercise the wo
 
 ## Your first day
 
-- Select **Mara Reyes**, your VP, and try “Create a launch plan for a booking tool. Hire a designer if needed and have them sketch the booking flow.” In chat, Mara can hire up to three AI employees per request for missing skills or capacity and delegate immediately. She records each hire and reason in chat. New employees start without Git access. Grant access in **Projects** before assigning repository work.
+- Select **Mara Reyes**, your VP, and try “Create a launch plan for a booking tool. Hire a designer if needed and have them sketch the booking flow.” In chat, Mara can hire up to three AI employees per request for missing skills or capacity and delegate immediately. She records each hire and reason in chat. New hires can join a connected project immediately when assigned.
 - **Who should I hire?** requests advice only. Turn off **VP can hire** in Settings to require approval of future hires. Task workers, reviews and social conversations cannot hire anyone.
 - **Theo Park** is the Business Systems Analyst Mara hired when the office opened. He works through requirements, edge cases, and acceptance criteria.
 - Click a desk to chat. The microphone puts a transcript in the message box. Edit and send it. Browser dictation needs microphone permission and a supported speech service, which may process audio online. On Windows, focus the message box and use **Win + H** as a fallback. Settings includes language and spoken replies.
@@ -89,8 +89,8 @@ Open **Reports** for team progress, discussions, open issues, next steps and a d
 ## Git projects
 
 1. Install Git and open **Projects → Connect project**. Enter the absolute path to a trusted local repository root with at least one commit. Connect a local clone for a hosted repository.
-2. Grant each employee **Read** to inspect committed files or **Edit** to create task branches. Everyone starts with **No access**. Only connect code you may share with OpenAI. Filenames and requested content are sent to the model. Deskfolk excludes common credential paths, symlinks, submodules, binary data and files larger than 512 KiB. This filtering cannot identify every secret.
-3. Choose **New task** to assign a specific employee. Give your VP at least Read access to use **Plan with VP**. Only employees granted access can receive project work or answer project consultations. A consultant can inspect code but cannot commit on another employee’s task. Choose the project above the chat box to dictate or type one assignment. The VP plans and delegates. Other employees take a direct task. The selector resets after sending.
+2. Access is automatic on connected projects, including existing projects after upgrade. Existing Read and Edit settings remain in force. Employees join when assigned or consulted. Under **Access → Access exceptions**, select **No access** to exclude someone or **Read only** to prevent edits. Only connect code you may share with OpenAI. Filenames and requested content are sent to the model. Deskfolk excludes common credential paths, symlinks, submodules, binary data and files larger than 512 KiB. This filtering cannot identify every secret.
+3. Choose **New task** to assign a specific employee. Use **Plan with VP** to let the VP choose assignees and specify read or edit work for each step. Direct assignments can create local branches by default. Use “read only” in a task brief for inspection. A consultant can inspect code but cannot commit on another employee’s task. Choose the project above the chat box to dictate or type one assignment. The VP plans and delegates. Other employees take a direct task. The selector resets after sending.
 4. Open **Tasks** to see the base commit, inspected files, results and **Review diff**. The app uses Git objects and a temporary index to create a local `deskfolk/<random-id>` branch. Commit messages omit the task brief. It leaves the current branch, staged changes, working files and remote untouched. **Accept** releases follow-ups without merging. Use **Copy branch** to review or integrate the result with your normal Git tools.
 
 Assignments start from the local HEAD when work begins. Revisions start from the preceding delivery. Dependent work uses the newest compatible approved snapshot from the same project. If branch histories diverge, integrate them yourself before assigning combined work. No remote fetch, push, package installation, project scripts or arbitrary shell commands run on behalf of employees.

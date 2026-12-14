@@ -48,7 +48,8 @@ export class TaskBoard {
       throw Error('Please split the plan into up to five tasks.');
     for (const [index, step] of plan.entries()) {
       if (!recruits.some((p) => p.id === step.id)) this.office.person(step.id);
-      if (projectId) this.office.projects.require(projectId, step.id);
+      if (projectId && !this.office.projects.eligible(projectId, step.id))
+        throw Error('Project access is blocked for an assignee.');
       if (
         !text(step.brief) ||
         step.brief.length > 12000 ||
@@ -68,6 +69,7 @@ export class TaskBoard {
       const job = this.office.start(step.id, 'task', step.brief, null, manager.name, manager.id, {
         depends,
         projectId,
+        permission: step.permission === 'read' ? 'read' : undefined,
       });
       tasks.push(job);
       this.note(
@@ -140,15 +142,13 @@ export class TaskBoard {
         this.office.projects.require(job.projectId, issue.from);
         this.office.projects.require(job.projectId, job.agent);
       }
-      this.office
-        .person(issue.from)
-        .messages.push({
-          sender: 'You',
-          text: decision,
-          time: Date.now(),
-          link: job.id,
-          update: true,
-        });
+      this.office.person(issue.from).messages.push({
+        sender: 'You',
+        text: decision,
+        time: Date.now(),
+        link: job.id,
+        update: true,
+      });
     }
     issue.resolved = Date.now();
     issue.resolution = decision;
@@ -339,7 +339,7 @@ export class TaskBoard {
       const question = text(consult.question, 2000);
       if (
         !peer ||
-        !this.office.projects.allowed(job.projectId, peer.id) ||
+        (job.projectId && !this.office.projects.eligible(job.projectId, peer.id)) ||
         !question ||
         job.solo ||
         job.thread.filter((e) => e.kind === 'Question').length >= 2
@@ -347,6 +347,7 @@ export class TaskBoard {
         this.flag(job, p.id, 'I could not request further help. Please advise. ' + question, true);
         return;
       }
+      if (job.projectId) this.office.projects.activate(job.projectId, peer.id);
       job.consult = { agent: peer.id, question };
       this.event(job, p.id, peer.id, question, 'Question');
       this.note(peer, job, p.name + ' asked me for input. ' + question);

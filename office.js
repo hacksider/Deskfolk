@@ -218,7 +218,11 @@ export class Office {
             p.role +
             '. ' +
             (p.reason || 'You can assign work from their desk.') +
-            (job?.projectId ? ' Grant access in Projects before assigning repository work.' : ''),
+            (job?.projectId
+              ? this.projects.get(job.projectId).automatic
+                ? ' Project access activates when assigned.'
+                : ' Grant access in Projects before assigning repository work.'
+              : ''),
           { hire: p.id, result: job?.id },
         ),
       );
@@ -341,13 +345,23 @@ export class Office {
         type === 'task' || (type === 'chat' && p.kind === 'vp'),
         'Use a task or ask the VP to plan project work.',
       );
-      const project = this.projects.require(options.projectId, p.id);
+      const project = this.projects.get(options.projectId);
+      const mode = this.projects.eligible(project.id, p.id);
+      check(mode, 'Project access is blocked for this employee.');
       job.projectId = project.id;
-      job.permission = options.permission || project.grants[p.id];
-      check(
-        job.permission !== 'edit' || project.grants[p.id] === 'edit',
-        'This assignment requires edit access.',
-      );
+      const inspect =
+        /\b(?:read[- ]only|no (?:edits|changes)|do not (?:edit|modify|change))\b/i.test(
+          job.brief,
+        ) ||
+        (/^(?:please )?(?:review|inspect|explain|analyze|analyse|audit|summarize|investigate|assess)\b/i.test(
+          job.brief,
+        ) &&
+          !/\b(?:fix|implement|update|modify|edit|change|refactor|add|create)\b/i.test(job.brief));
+      job.permission =
+        type === 'chat'
+          ? 'read'
+          : options.permission || (mode === 'read' || inspect ? 'read' : 'edit');
+      check(job.permission !== 'edit' || mode !== 'read', 'This assignment requires edit access.');
     }
     if (type === 'task') {
       job.previous = options.previous;
@@ -362,6 +376,7 @@ export class Office {
       }
       job.status = 'queued';
     }
+    if (job.projectId) this.projects.activate(job.projectId, p.id);
     this.state.jobs.unshift(job);
     p.messages.push(greeting(job.brief, { sender: source, job: job.id }));
     if (type === 'task') this.schedule();
@@ -409,7 +424,7 @@ export class Office {
       p,
     );
     const team = active(this.state)
-      .filter((a) => !project || project.grants[a.id])
+      .filter((a) => !project || this.projects.eligible(project.id, a.id))
       .map(({ id, name, role, kind, team, breakUntil }) => ({
         id,
         name,
@@ -430,7 +445,7 @@ export class Office {
                   (!project || j.projectId === project.id),
               ).length
             : undefined,
-        permission: project?.grants[id],
+        permission: project && this.projects.eligible(project.id, id),
       }));
     const context = p.messages
       .filter((m) => {
@@ -488,7 +503,7 @@ export class Office {
       instructions.push(
         'Selected project: ' +
           project.name +
-          '. Only listed employees have access. Assign implementation only to edit-enabled employees. Do not disclose source or credentials in reports.',
+          '. Listed employees with auto permission get access on demand. Set plan step permission to read for analysis, review or consultation, edit only for necessary implementation by auto or edit employees. Never delegate changes to read-only employees. Do not disclose source or credentials in reports.',
       );
     }
     if (job.type === 'task') {
@@ -532,7 +547,7 @@ export class Office {
           ? 'You may hire AI employees directly. Hire when explicitly requested or when a concrete skills or capacity gap requires it to deliver the owner’s goal. Reuse available staff first, respect any instruction not to hire, and avoid redundant hires. Return hires [] or up to 3 people with unique name (40 characters max), role (60), personality trait (48), specific working method (480) and a short reason (500) explaining the gap. The app confirms hires. No VP hires. Office roster including people without project access: ' +
               JSON.stringify(active(this.state).map(({ name, role }) => ({ name, role })))
           : 'Direct hiring disabled. Return hires []. Recommend a candidate for approval if needed.',
-        project
+        project && !project.automatic
           ? 'New hires cannot access Git yet. Ask the owner to grant access in Projects. Only use existing IDs from Current team in plan.'
           : 'Assign new hires in the same plan using id "new:1" for the first hire, "new:2" for the second, etc.',
         job.advice
@@ -642,7 +657,7 @@ export class Office {
       if (job.projectId) {
         const project = this.projects.require(job.projectId, p.id);
         check(
-          job.permission !== 'edit' || project.grants[p.id] === 'edit',
+          job.permission !== 'edit' || project.grants[p.id] !== 'read',
           'Restore edit access before requesting a revision.',
         );
       }

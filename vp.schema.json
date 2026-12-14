@@ -88,6 +88,7 @@
           "brief": {
             "type": "string"
           },
+            "permission": { "type": "string", "enum": ["read", "edit"] },
           "after": {
             "type": "array",
             "items": {
@@ -95,7 +96,7 @@
             }
           }
         },
-        "required": ["id", "brief", "after"]
+          "required": ["id", "brief", "permission", "after"]
       }
     }
   },
