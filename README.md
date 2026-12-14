@@ -1,4 +1,4 @@
-# Deskfolk 3.0.0
+# Deskfolk 3.1.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -70,6 +70,10 @@ Deskfolk matches words in related assignments locally. Mara considers how many s
 Learning uses saved work records without retraining the model. Suggesting or reusing a lesson can add tokens to an existing work request. There is no separate model call to learn, save, view or disable a lesson. Simulated interactions never contribute to learning.
 
 ## Working together
+
+**Accountability** stays with the assigned manager or lead when they delegate execution. The person doing the work is listed separately. Open an employee profile to see their outstanding responsibilities, or look for **Accountable** in Tasks and Reports. The delegating manager gets reports and blockers and reviews the work through revisions. Reviews wait for that person to be free while other work continues. If they lose access or leave, an eligible reviewer can take over. Managers and leads who produce the delivery themselves need a separate reviewer.
+
+Reviewers can ask the author, another eligible specialist or the VP for missing evidence. If only you can provide a fact, the question appears in **Questions for you**. Answering resumes the review of the same delivery or blocker. It does not approve work or repeat implementation. Each version allows two review questions. A teammate's reply and the follow-up review use your subscription. Independent work excludes peer questions. Open the task discussion for the exchange.
 
 **Assign task** enables collaboration by default. The VP can hand off an entire assignment across teams. Managers, directors, department heads and supervisors can delegate to leads and specialists on their own team. Leads can delegate to specialists on that team. Deskfolk uses the employee’s role title and current team, and shows their authority under **Employee profile → Delegation**. A whole assignment can transfer once before work starts. Its ID, approved inputs, project restrictions and history stay intact. Revisions stay with the person who delivered.
 

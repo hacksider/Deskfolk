@@ -614,6 +614,10 @@ function notebook(id) {
 }
 function profile(id) {
   const p = person(id);
+  const owned = taskJobs().filter(
+    (j) =>
+      j.accountable === id && !['accepted', 'revision', 'cancelled', 'retried'].includes(j.status),
+  );
   show(
     'Employee profile',
     card(p) +
@@ -646,7 +650,18 @@ function profile(id) {
       button('select', 'History', 'history', id, 'outline') +
       button('notebook', 'Experience', 'book-open', id, 'outline') +
       button('chat', 'Chat', 'message-circle', id, 'primary') +
-      '</div>',
+      '</div>' +
+      (owned.length
+        ? '<h3>Responsible for · ' +
+          owned.length +
+          '</h3>' +
+          owned
+            .map(
+              (j) =>
+                `<button class="job" data-action="job" data-id="${j.id}"><strong>${esc(summary(j))}</strong><small>${esc(label(j.agent))} · ${esc(phase(j))}</small></button>`,
+            )
+            .join('')
+        : ''),
   );
 }
 function hire(candidate) {
@@ -1084,13 +1099,17 @@ const summary = (j) => {
 const phase = (j) =>
   j.reviewError
     ? 'Review interrupted'
-    : j.reviewing
-      ? 'In review with ' + label(j.reviewing)
-      : j.status === 'queued' && onBreak(person(j.consult?.agent || j.agent))
-        ? 'Queued until ' + time(person(j.consult?.agent || j.agent).breakUntil)
-        : j.consult && ['working', 'queued'].includes(j.status)
-          ? 'Asking ' + first(person(j.consult.agent))
-          : resultNames[j.status];
+    : j.issues?.some((i) => i.kind === 'question' && !i.resolved)
+      ? 'Waiting for your answer'
+      : j.reviewHelp && !['cancelled', 'accepted'].includes(j.status)
+        ? 'Review · Asking ' + label(j.reviewHelp.to)
+        : j.reviewing
+          ? 'In review with ' + label(j.reviewing)
+          : j.status === 'queued' && onBreak(person(j.consult?.agent || j.agent))
+            ? 'Queued until ' + time(person(j.consult?.agent || j.agent).breakUntil)
+            : j.consult && ['working', 'queued'].includes(j.status)
+              ? 'Asking ' + first(person(j.consult.agent))
+              : resultNames[j.status];
 function inputs() {
   const options = taskJobs().filter(
     (j) => !['revision', 'cancelled', 'retried'].includes(j.status),
@@ -1113,6 +1132,7 @@ function activity(j) {
           .join('')
       : '';
   return `<section class="activity">
+    ${accountability(j)}
     ${j.issues
       .map(
         (
@@ -1262,7 +1282,7 @@ function reports() {
       .map(
         (j) => `<button class="report-card" data-action="job" data-id="${j.id}">
       ${face(person(j.agent))}
-      <span><b>${esc(label(j.agent))}</b><small>${esc(phase(j))} · ${today(j.completed || j.time)} · ${time(j.completed || j.time)}</small>
+      <span><b>${esc(label(j.agent))}</b>${accountability(j)}<small>${esc(phase(j))} · ${today(j.completed || j.time)} · ${time(j.completed || j.time)}</small>
       <strong>${esc(summary(j))}</strong>
       ${openIssues(j)
         .map(
@@ -1284,6 +1304,8 @@ function exportReports() {
   const lines = ['# Deskfolk team report', new Date().toLocaleString()];
   for (const j of taskJobs()) {
     lines.push('## ' + label(j.agent) + ' · ' + phase(j), j.brief);
+    if (j.accountable) lines.push('Accountable · ' + label(j.accountable));
+    if (j.decisionBy) lines.push('Reviewed by ' + label(j.decisionBy) + ' · ' + j.decisionNote);
     if (j.git)
       lines.push(
         'Project ' +
@@ -1341,7 +1363,7 @@ function respond(key) {
   show(
     question ? label(issue.from) + ' asks' : issue.blocking ? 'Unblock task' : 'Address risk',
     `<p class="sub">${esc(label(job.agent))} · ${esc(summary(job))}</p><p>${esc(issue.message)}</p>
-    ${question ? '<p class="sub">Your answer will be shared in the task discussion. ' + (job.agent !== issue.from ? esc(label(issue.from)) + ' will reply to ' + esc(label(job.agent)) + '.' : '') + '</p>' : ''}
+    ${question ? '<p class="sub">Your answer will be shared in the task discussion. ' + (issue.reviewStatus ? 'Management will resume the review.' : job.agent !== issue.from ? esc(label(issue.from)) + ' will reply to ' + esc(label(job.agent)) + '.' : '') + '</p>' : ''}
     <form id="response"><label>Your answer<textarea name="answer" required maxlength="3000"></textarea></label><div class="row">${button('dictateAnswer', 'Dictate', 'mic', '', 'outline')}<button class="primary">${issue.blocking ? 'Send and resume' : 'Mark resolved'}</button></div></form>`,
   );
   $('#response').onsubmit = submit(async (d) => {
@@ -1351,6 +1373,9 @@ function respond(key) {
   });
 }
 
+function accountability(j) {
+  return j.accountable ? '<small>Accountable · ' + esc(label(j.accountable)) + '</small>' : '';
+}
 function listJobs(view) {
   const review = view === 'reviews',
     jobs = state.jobs.filter((j) => j.type === (review ? 'review' : 'task'));
@@ -1364,7 +1389,7 @@ function listJobs(view) {
       jobs
         .map(
           (j) =>
-            `<button class="job" data-action="job" data-id="${j.id}"><span class="line"><small>${esc(person(j.subject || j.agent).name)} · ${today(j.time)}</small><span class="pill">${esc(phase(j))}</span></span><strong>${esc(j.brief)}</strong>${j.projectId ? '<small>' + esc(getProject(j.projectId)?.name || 'Disconnected project') + '</small>' : ''}</button>`,
+            `<button class="job" data-action="job" data-id="${j.id}"><span class="line"><small>${esc(person(j.subject || j.agent).name)} · ${today(j.time)}</small><span class="pill">${esc(phase(j))}</span></span><strong>${esc(j.brief)}</strong>${accountability(j)}${j.projectId ? '<small>' + esc(getProject(j.projectId)?.name || 'Disconnected project') + '</small>' : ''}</button>`,
         )
         .join('') +
       (!jobs.length ? '<p>No ' + view + ' yet.</p>' : '') +

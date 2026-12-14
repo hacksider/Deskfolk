@@ -1,7 +1,7 @@
 import { canAssign, position } from './public/positions.js';
 import { experience } from './learning.js';
 
-// A whole-task transfer changes the owner. A support request never does.
+// A transfer changes the assignee. The delegating lead remains accountable.
 export function mayTransfer(job, person) {
   return (
     position(person) > 0 &&

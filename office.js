@@ -346,8 +346,12 @@ export class Office {
       !this.state.jobs.some(
         (j) =>
           (j.type === 'task' || (j.projectId && j.status === 'queued')) &&
-          pending(j) &&
-          (j.agent === id || worker(j) === id),
+          (pending(j) || (this.managed && j.status === 'delivered' && !j.reviewError)) &&
+          (j.agent === id ||
+            worker(j) === id ||
+            j.accountable === id ||
+            j.reviewLead === id ||
+            j.reviewHelp?.to === id),
       ),
       'Finish or cancel pending tasks involving this employee first.',
     );

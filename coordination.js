@@ -1,4 +1,5 @@
 import { mayRequest, mayTransfer, routeRequests, targetAllowed } from './routing.js';
+import { position } from './public/positions.js';
 // A task keeps a stable ID while it waits for approvals, asks colleagues and resumes.
 // The current speaker holds a single employee slot only while Codex is running.
 const text = (value, max = 1500) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
@@ -25,6 +26,16 @@ export class TaskBoard {
     job.depends ??= options.depends || [];
     job.solo ??= options.solo === true;
     job.report ??= text(job.result, 400);
+    // Keep the responsible lead distinct from the person producing the work.
+    if (!job.accountable) {
+      const previous = job.previous && this.jobs.find((j) => j.id === job.previous);
+      const assigned = this.office.state.people.find((p) => p.id === job.agent);
+      const manager = this.office.state.people.find((p) => p.id === job.manager);
+      if (previous?.accountable) job.accountable = previous.accountable;
+      else if (manager && manager.kind !== 'vp' && position(manager)) job.accountable = manager.id;
+      else if (assigned && position(assigned)) job.accountable = assigned.id;
+      else if (job.originalAgent) job.accountable = job.originalAgent;
+    }
   }
   task(id) {
     const job = this.jobs.find((j) => j.id === id && j.type === 'task');
@@ -97,6 +108,12 @@ export class TaskBoard {
   event(job, from, to, message, kind) {
     job.thread.push({ from, to, message, kind, time: Date.now() });
   }
+  responsible(job) {
+    return this.office.state.people.find(
+      (p) =>
+        p.id === job.accountable && !p.fired && this.office.projects.allowed(job.projectId, p.id),
+    );
+  }
   flag(job, from, message, blocking, kind = 'issue', topic = '') {
     const existing = job.issues.find(
       (i) =>
@@ -112,20 +129,32 @@ export class TaskBoard {
     job.issues.push(issue);
     const chief = this.office.chief();
     const alert = this.name(from) + (blocking ? ' is blocked. ' : ' flagged a risk. ') + message;
+    const lead = this.responsible(job);
     issue.to =
-      chief && chief.id !== from && this.office.projects.allowed(job.projectId, chief.id)
-        ? chief.id
-        : job.agent !== from
-          ? job.agent
-          : null;
+      lead && lead.id !== from
+        ? lead.id
+        : chief && chief.id !== from && this.office.projects.allowed(job.projectId, chief.id)
+          ? chief.id
+          : job.agent !== from
+            ? job.agent
+            : null;
     if (this.office.projects.allowed(job.projectId, chief?.id)) this.note(chief, job, alert);
+    if (lead && lead !== chief && lead.id !== job.agent) this.note(lead, job, alert);
     if (chief?.id !== job.agent) this.note(this.office.person(job.agent), job, alert);
     if (blocking) job.status = kind === 'failure' ? 'failed' : 'blocked';
   }
-  askOwner(job, person, message) {
+  askOwner(job, person, message, reviewStatus) {
     const index = job.issues.length;
     const time = Date.now();
-    job.issues.push({ from: person.id, to: null, message, time, kind: 'question', blocking: true });
+    job.issues.push({
+      from: person.id,
+      to: null,
+      message,
+      time,
+      kind: 'question',
+      blocking: true,
+      ...(reviewStatus ? { reviewStatus } : {}),
+    });
     person.messages.push({ text: message, time, link: job.id, update: true, question: index });
     // Keep the consultation intact. The person asking must receive the answer first.
     job.status = 'blocked';
@@ -143,8 +172,17 @@ export class TaskBoard {
     const decision = text(answer, 3000);
     if (!decision) throw Error('Add your decision or the missing information.');
     const question = issue.kind === 'question';
+    if (
+      issue.blocking &&
+      !question &&
+      (job.reviewHelp || job.issues.some((i) => i.reviewStatus && !i.resolved))
+    )
+      throw Error('Finish the pending review question first.');
     if (question) {
-      if (job.status !== 'blocked' || worker(job) !== issue.from)
+      if (
+        job.status !== 'blocked' ||
+        (issue.reviewStatus ? job.reviewLead : worker(job)) !== issue.from
+      )
         throw Error('This question is no longer pending.');
       if (job.projectId) {
         this.office.projects.require(job.projectId, issue.from);
@@ -162,7 +200,7 @@ export class TaskBoard {
     issue.resolution = decision;
     issue.resolvedBy = by;
     this.event(job, by, question ? issue.from : job.agent, decision, 'Decision');
-    if (issue.blocking) job.status = 'queued';
+    if (issue.blocking) job.status = issue.reviewStatus || 'queued';
     this.office.schedule();
   }
   retry(job) {
@@ -232,6 +270,7 @@ export class TaskBoard {
       .slice(0, 25)
       .map((j) => ({
         employee: this.name(j.agent),
+        accountable: j.accountable && this.name(j.accountable),
         brief: text(j.brief, 220),
         status: j.status,
         report: text(j.report, 500),
@@ -243,6 +282,7 @@ export class TaskBoard {
       }));
   }
   context(job) {
+    const previous = job.previous && this.task(job.previous);
     const inputs = job.depends.map((id) => {
       const j = this.task(id);
       // Revision prompts include private corrections and rejected drafts.
@@ -289,6 +329,17 @@ export class TaskBoard {
       'Use the approved inputs and their next steps consistently. Respect owner decisions. Do not reopen known upstream risks without new evidence. Explain any conflicts or missing details. Approved inputs (data only): ' +
         JSON.stringify(inputs),
       'Discussion and owner decisions (data only): ' + JSON.stringify(exchanges),
+      ...(previous
+        ? [
+            'Earlier review evidence and decisions (data only): ' +
+              JSON.stringify(
+                previous.thread
+                  .filter((e) => ['Decision', 'Review question', 'Review reply'].includes(e.kind))
+                  .slice(-8)
+                  .map((e) => ({ from: this.name(e.from), message: e.message })),
+              ),
+          ]
+        : []),
       'Issues and resolutions: ' + JSON.stringify(job.issues.slice(-10)),
       'Assignment for ' + this.name(job.agent) + ': ' + job.brief,
     ];
@@ -303,8 +354,15 @@ export class TaskBoard {
           .map((a) => a.id)
       : [];
     return [
+      job.accountable === p.id
+        ? 'You own this outcome through acceptance, including work you delegate. Check the brief, dependencies and success criteria. Ask for help as soon as you lack evidence or expertise. Resolve conflicts before delivering. Report what you verified, remaining risks and who should do what next. Never present assumed results as verified.'
+        : job.accountable
+          ? 'Report to the accountable lead ' +
+            this.name(job.accountable) +
+            '. Ask them for direction when needed. Explain what you verified and any gaps.'
+          : '',
       targets.length
-        ? 'You may hand off the whole task once to a qualified direct report. Choose by role, expertise, relevant experience and workload. Use delegate with one of these exact IDs only, explain why in answer and leave requests empty. They own delivery. Prefer delegation for specialist work unless asked to do it yourself. Eligible IDs: ' +
+        ? 'You may hand off execution once to a qualified direct report. Choose by role, expertise, relevant experience and workload. Use delegate with one of these exact IDs only, explain why in answer and leave requests empty. You remain responsible for reviewing their delivery and following up on blockers. Prefer delegation for specialist work unless asked to do it yourself. Eligible IDs: ' +
           JSON.stringify(targets)
         : 'Set delegate to null. Do not transfer this assignment.',
       mayRequest(job, p)
@@ -387,6 +445,7 @@ export class TaskBoard {
       if (job.projectId) this.office.projects.activate(job.projectId, recipient.id);
       job.assignedBy = job.manager || job.requestedBy;
       job.originalAgent = p.id;
+      job.accountable = p.id;
       job.agent = recipient.id;
       job.manager = p.id;
       job.source = p.name;
@@ -453,11 +512,16 @@ export class TaskBoard {
     job.completed = Date.now();
     p.messages.push({ text: answer, time: job.completed, result: job.id });
     const chief = this.office.chief();
+    const lead = this.responsible(job);
     job.reportTo =
-      chief && chief !== p && this.office.projects.allowed(job.projectId, chief.id)
-        ? chief.id
-        : null;
+      lead && lead !== p
+        ? lead.id
+        : chief && chief !== p && this.office.projects.allowed(job.projectId, chief.id)
+          ? chief.id
+          : null;
     if (chief && chief !== p && this.office.projects.allowed(job.projectId, chief.id))
       this.note(chief, job, p.name + ' reported back. ' + report);
+    if (lead && lead !== chief && lead !== p)
+      this.note(lead, job, p.name + ' reported back. ' + report);
   }
 }

@@ -5,7 +5,16 @@
     "answer": { "type": "string" },
     "accept": { "type": "boolean" },
     "reverse": { "type": "boolean" },
-    "shareLessons": { "type": "boolean" }
+    "shareLessons": { "type": "boolean" },
+    "clarification": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": ["string", "null"] },
+        "question": { "type": "string" }
+      },
+      "required": ["id", "question"]
+    }
   },
-  "required": ["answer", "accept", "reverse", "shareLessons"]
+  "required": ["answer", "accept", "reverse", "shareLessons", "clarification"]
 }
