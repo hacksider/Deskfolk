@@ -1,4 +1,4 @@
-# Deskfolk 1.1.0
+# Deskfolk 1.2.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -31,10 +31,21 @@ Open **Reports** for team progress, discussions, open issues, next steps and a d
 - A blocker pauses the affected task. **Respond and resume** passes your decision back to the employee. Failed requests offer **Retry**.
 - You can cancel waiting, queued, blocked or failed tasks. Cancelling a prerequisite pauses its dependents until you supply guidance. Complete or cancel pending assignments before removing a participant.
 
+## Git projects
+
+1. Install Git and open **Projects → Connect project**. Enter the absolute path to a trusted local repository root with at least one commit. Connect a local clone for a hosted repository.
+2. Grant each employee **Read** to inspect committed files or **Edit** to create task branches. Everyone starts with **No access**. Only connect code you may share with OpenAI. Filenames and requested content are sent to the model. Deskfolk excludes common credential paths, symlinks, submodules, binary data and files larger than 512 KiB. This filtering cannot identify every secret.
+3. Choose **New task** to assign a specific employee. Give your VP at least Read access to use **Plan with VP**. Only employees granted access can receive project work or answer project consultations. A consultant can inspect code but cannot commit on another employee’s task. Choose the project above the chat box to dictate or type one assignment. The VP plans and delegates. Other employees take a direct task. The selector resets after sending.
+4. Open **Tasks** to see the base commit, inspected files, results and **Review diff**. The app uses Git objects and a temporary index to create a local `deskfolk/<task-id>` branch. It leaves the current branch, staged changes, working files and remote untouched. **Accept** releases follow-ups without merging. Use **Copy branch** to review or integrate the result with your normal Git tools.
+
+Assignments start from the local HEAD when work begins. Revisions start from the preceding delivery. Dependent work uses the newest compatible approved snapshot from the same project. If branch histories diverge, integrate them yourself before assigning combined work. No remote fetch, push, package installation, project scripts or arbitrary shell commands run on behalf of employees.
+
+Employees inspect UTF-8 text, make exact replacements and add text files in up to eight model rounds per turn. Git whitespace checks, Node syntax checks for JS/CJS/MJS and JSON parsing run before committing. These checks do not exercise the project test suite. Verify behavior before merging. Change grants under **Projects → Access**. Revoking or disconnecting stops further access checks from succeeding. It cannot recall already submitted data, previous commits or saved reports.
+
 ## Access and storage
 
 Every request runs through local Codex with **GPT-6.3 Astra** and **high** reasoning. The app checks ChatGPT login and does not require a separate API key. Usage counts toward your plan, including handoffs, revisions, and automatic reviews. There is no fallback model. Internet access and model entitlement are required.
 
-Deskfolk handles text deliverables such as plans, analysis, drafts and code snippets. Agents have no app controls for external actions, editing your projects, or sending messages outside Deskfolk. Each request starts a fresh read-only Codex process with the employee’s profile. Chat includes up to 16 recent messages. Tracked tasks use their own discussion and approved inputs (up to 12,000 characters per delivery). The team directory is shared. The VP sees reports, delegated work and task samples used in reviews.
+Deskfolk handles plans, analysis, drafts and local Git changes. Each request starts a fresh read-only Codex process with the employee’s profile. Deskfolk handles authorized Git operations. Chat includes up to 16 recent messages in scope. Tracked tasks use their own discussion and approved inputs (up to 12,000 characters per delivery). The VP sees project reports and work samples only for authorized projects.
 
 The server listens on loopback only. The single-user office is stored unencrypted in `.deskfolk/office.json`, excluded from Git. Other local processes with access to the computer may be able to read it. Firing retires an agent and retains past records. Stop the server before copying or restoring the office file. Interrupted requests can be retried from chat or the relevant work list.

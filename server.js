@@ -43,6 +43,10 @@ function save() {
 }
 function dispatch(d) {
   switch (d.action) {
+    case 'configureProject':
+      return office.projects.configure(d);
+    case 'disconnectProject':
+      return office.projects.disconnect(d.id);
     case 'hire':
       return office.hire(d).id;
     case 'fire':
@@ -51,6 +55,7 @@ function dispatch(d) {
       return office.start(d.agent, d.type, d.brief, d.subject, 'You', null, {
         depends: d.depends,
         solo: d.solo,
+        projectId: d.projectId,
       }).id;
     case 'resolve':
       return office.board.resolve(d.id, d.index, d.answer);
@@ -63,7 +68,9 @@ function dispatch(d) {
       const job = state.jobs.find((j) => j.id === d.id);
       if (job?.status !== 'failed') throw Error('Nothing to retry.');
       if (job.type === 'task') return office.board.retry(job);
-      const result = office.start(job.agent, job.type, job.brief, job.subject, job.source, job.manager);
+      const result = office.start(job.agent, job.type, job.brief, job.subject, job.source, job.manager, {
+        projectId: job.projectId,
+      });
       job.status = 'retried';
       save();
       return result.id;
@@ -122,7 +129,10 @@ const server = http.createServer(async (req, res) => {
       body += chunk;
       if (body.length > 50000) throw Error('Request too large.');
     }
-    send(dispatch(JSON.parse(body)));
+    const data = JSON.parse(body);
+    if (data.action === 'projectDiff')
+      return res.end(JSON.stringify({ diff: office.projects.diff(data.id) }));
+    send(dispatch(data));
   } catch (e) {
     res.writeHead(400).end(JSON.stringify({ error: e.message }));
   }

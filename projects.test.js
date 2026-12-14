@@ -1,0 +1,152 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { Office, newOffice } from './office.js';
+import { setImmediate as settle } from 'node:timers/promises';
+
+function fixture(t, mode = 'edit') {
+  const path = mkdtempSync(join(tmpdir(), 'deskfolk git '));
+  t.after(() => rmSync(path, { recursive: true, force: true }));
+  const git = (...args) =>
+    execFileSync(
+      'git',
+      [
+        '-C',
+        path,
+        '-c',
+        'user.name=Deskfolk',
+        '-c',
+        'user.email=test@localhost',
+        '-c',
+        'commit.gpgSign=false',
+        ...args,
+      ],
+      { encoding: 'utf8', windowsHide: true },
+    ).trim();
+  git('init', '-b', 'main');
+  writeFileSync(join(path, 'sum.cjs'), 'module.exports = (a,b)=>a-b;\n');
+  writeFileSync(join(path, '.env'), 'PRIVATE_TOKEN=test-only');
+  git('add', '-f', 'sum.cjs', '.env');
+  git('commit', '-m', 'Sample');
+  const state = newOffice();
+  const [vp, dev] = state.people;
+  const calls = [],
+    replies = [];
+  const office = new Office(
+    state,
+    () => {},
+    async (prompt, format) => {
+      calls.push({ prompt, format });
+      if (!replies.length) throw Error('Unexpected model call');
+      return replies.shift();
+    },
+  );
+  const id = office.projects.configure({ path, grants: { [dev.id]: mode } });
+  const start = (options = {}) =>
+    office.start(dev.id, 'task', 'Fix sum', null, 'You', null, { projectId: id, ...options });
+  return { office, id, start, vp, dev, git, path, replies, calls, state };
+}
+const read = { read: [{ path: 'sum.cjs', line: 1 }] };
+const result = { answer: 'Fixed', report: 'Added the values', next: 'Review the change.' };
+const edit = {
+  edits: [
+    { path: 'sum.cjs', find: 'a-b', replace: 'a+b' },
+    { path: 'info.json', find: '', replace: '{"ready":true}' },
+  ],
+  result,
+};
+
+test('a project employee commits on an isolated branch without touching local edits or the index', async (t) => {
+  const { office, path, git, replies, start, calls } = fixture(t);
+  writeFileSync(join(path, 'sum.cjs'), 'STAGED');
+  git('add', 'sum.cjs');
+  writeFileSync(join(path, 'sum.cjs'), 'UNSTAGED');
+  const before = git('status', '--porcelain');
+  replies.push(read, edit);
+  const job = start();
+  await settle();
+  assert.equal(job.status, 'delivered', job.error);
+  assert.match(calls[1].prompt, /a-b/);
+  assert.doesNotMatch(calls[1].prompt, /STAGED|PRIVATE_TOKEN/);
+  assert.equal(git('branch', '--show-current'), 'main');
+  assert.equal(git('status', '--porcelain'), before);
+  assert.equal(readFileSync(join(path, 'sum.cjs'), 'utf8'), 'UNSTAGED');
+  assert.equal(git('show', ':sum.cjs'), 'STAGED');
+  assert.equal(git('show', job.git.branch + ':info.json'), '{"ready":true}');
+  assert.equal(git('show', job.git.branch + ':sum.cjs'), 'module.exports = (a,b)=>a+b;');
+  assert.match(office.projects.diff(job.id), /a\+b/);
+  assert.equal(job.git.checked.length, 2);
+});
+
+test('read permission permits inspection but denies edits and cross-project delegation', async (t) => {
+  const { office, dev, vp, id, start, git, replies } = fixture(t, 'read');
+  assert.throws(
+    () => office.start(vp.id, 'task', 'Read', null, 'You', null, { projectId: id }),
+    /access/,
+  );
+  assert.throws(
+    () => office.board.delegate(dev, [{ id: vp.id, brief: 'Read it', after: [] }], id),
+    /access/,
+  );
+  replies.push(read, { result: { answer: 'The function subtracts.' } });
+  const job = start();
+  await settle();
+  assert.equal(job.status, 'delivered');
+  assert.throws(
+    () => office.start(vp.id, 'task', 'Inspect', null, 'You', null, { depends: [job.id] }),
+    /same project/,
+  );
+  const vpPrompt = office.prompt({ type: 'chat', brief: 'status' }, vp);
+  assert.doesNotMatch(vpPrompt, /function subtracts/);
+  replies.push(edit);
+  const blocked = start();
+  await settle();
+  assert.match(blocked.error, /Read-only/);
+  assert.equal(git('branch'), ' * main'.trim());
+});
+
+test('revoking access during a model request prevents its commit', async (t) => {
+  const { office, id, dev, start, replies, git } = fixture(t);
+  replies.push({ result, edits: [{ path: 'new.txt', find: '', replace: 'unexpected' }] });
+  const job = start();
+  office.projects.configure({ id, grants: {} });
+  await settle();
+  assert.match(job.error, /revoked/);
+  assert.equal(git('branch'), '* main');
+  assert.throws(() => start(), /access/);
+  office.projects.disconnect(id);
+  assert.throws(() => office.projects.get(id), /Unknown/);
+});
+test('a downstream task reads approved Git content and a revision starts on the prior commit', async (t) => {
+  const { office, start, replies, calls } = fixture(t);
+  replies.push(read, edit);
+  const job = start();
+  await settle();
+  assert.equal(job.status, 'delivered', job.error);
+  replies.push(read, { result });
+  office.decide(job.id, true);
+  const dependent = start({ depends: [job.id] });
+  await settle();
+  assert.equal(dependent.git.base, job.git.commit);
+  assert.match(calls.at(-1).prompt, /a\+b/);
+  replies.push({ result }, { answer: 'Review' });
+  office.decide(dependent.id, false, 'Clarify');
+  await settle();
+  assert.equal(office.state.jobs.find((j) => j.previous === dependent.id).git.base, job.git.commit);
+});
+
+test('file restrictions and validation keep rejected changes off branches', async (t) => {
+  const { start, replies, calls, git } = fixture(t);
+  for (const path of ['.env', '../outside', 'C:/system', 'nested/.git/config', 'oops.json']) {
+    replies.push({ read: [{ path: '.env', line: 1 }] });
+    replies.push(...Array(3).fill({ result, edits: [{ path, find: '', replace: 'invalid' }] }));
+    const job = start();
+    await settle();
+    assert.equal(job.status, 'failed');
+    assert.doesNotMatch(calls.at(-1).prompt, /PRIVATE_TOKEN/);
+  }
+  assert.equal(git('branch'), '* main');
+});

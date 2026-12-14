@@ -37,11 +37,12 @@ export class TaskBoard {
     return unique(depends);
   }
   // Only references to earlier steps are legal, so the plan cannot create a cycle.
-  delegate(manager, plan) {
+  delegate(manager, plan, projectId) {
     if (!Array.isArray(plan) || plan.length > 5)
       throw Error('Please split the plan into up to five tasks.');
     for (const [index, step] of plan.entries()) {
       this.office.person(step.id);
+      if (projectId) this.office.projects.require(projectId, step.id);
       if (
         !text(step.brief) ||
         step.brief.length > 12000 ||
@@ -57,6 +58,7 @@ export class TaskBoard {
       const depends = step.after.map((n) => tasks[n - 1].id);
       const job = this.office.start(step.id, 'task', step.brief, null, manager.name, manager.id, {
         depends,
+        projectId,
       });
       tasks.push(job);
       this.note(
@@ -89,7 +91,7 @@ export class TaskBoard {
     job.issues.push(issue);
     const chief = this.office.chief();
     const alert = this.name(from) + (blocking ? ' is blocked. ' : ' flagged a risk. ') + message;
-    this.note(chief, job, alert);
+    if (this.office.projects.allowed(job.projectId, chief?.id)) this.note(chief, job, alert);
     if (chief?.id !== job.agent) this.note(this.office.person(job.agent), job, alert);
     if (blocking) job.status = kind === 'failure' ? 'failed' : 'blocked';
   }
@@ -158,8 +160,8 @@ export class TaskBoard {
     job.status = inputs.every((j) => j.status === 'accepted') ? 'queued' : 'waiting';
     return job.status === 'queued';
   }
-  overview() {
-    const tasks = this.jobs.filter((j) => j.type === 'task');
+  overview(projectId) {
+    const tasks = this.jobs.filter((j) => j.type === 'task' && j.projectId === projectId);
     const attention = tasks.filter((j) => j.issues.some((i) => !i.resolved));
     return unique([...attention, ...tasks])
       .slice(0, 25)
@@ -252,6 +254,7 @@ export class TaskBoard {
       const question = text(consult.question, 2000);
       if (
         !peer ||
+        !this.office.projects.allowed(job.projectId, peer.id) ||
         !question ||
         job.solo ||
         job.thread.filter((e) => e.kind === 'Question').length >= 2
@@ -270,6 +273,7 @@ export class TaskBoard {
     job.completed = Date.now();
     p.messages.push({ text: answer, time: job.completed, result: job.id });
     const chief = this.office.chief();
-    if (chief && chief !== p) this.note(chief, job, p.name + ' reported back. ' + report);
+    if (chief && chief !== p && this.office.projects.allowed(job.projectId, chief.id))
+      this.note(chief, job, p.name + ' reported back. ' + report);
   }
 }

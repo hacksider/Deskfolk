@@ -33,6 +33,7 @@ const today = (t) => (date(t) === date(Date.now()) ? 'Today' : date(t));
 const menu = [
   ['office', 'Office', 'building-2'],
   ['team', 'Team', 'users'],
+  ['projects', 'Projects', 'folder-git-2'],
   ['tasks', 'Tasks', 'clipboard-list'],
   ['reports', 'Reports', 'notebook-text'],
   ['reviews', 'Reviews', 'chart-no-axes-column'],
@@ -195,6 +196,18 @@ function renderChat() {
         .join('') + (busy ? '<p class="busy">' + esc(first(p)) + ' is working…</p>' : '')
     : 'Hire an employee to start a conversation.';
   if (bottom || history.dataset.agent !== selected || busy) history.scrollTop = history.scrollHeight;
+  const destination = $('#destination');
+  const previous = history.dataset.agent === selected ? destination.value : '';
+  const accessible = projects().filter((project) => project.grants[selected]);
+  destination.hidden = !accessible.length;
+  destination.innerHTML =
+    '<option value="">Chat · No project</option>' +
+    accessible
+      .map(
+        (project) =>
+          `<option value="${project.id}" ${previous === project.id ? 'selected' : ''}>${p.kind === 'vp' ? 'Plan & delegate' : project.grants[selected] === 'edit' ? 'Edit task' : 'Read task'} · ${esc(project.name)}</option>`,
+      )
+      .join('');
   history.dataset.agent = selected;
   $('#quick').innerHTML = p
     ? (p.kind === 'vp'
@@ -407,19 +420,186 @@ function submit(fn) {
     }
   };
 }
-function assign(id, review = false) {
+const projects = () => state.projects || [];
+const getProject = (id) => projects().find((p) => p.id === id);
+function projectsList() {
+  show(
+    'Git projects',
+    `<p class="sub">Connect a trusted local repository. Choose who can inspect code or commit changes to a separate local branch.</p>
+    ${projects()
+      .map(
+        (
+          p,
+        ) => `<article class="repo"><h3>${icon('folder-git-2')}${esc(p.name)}</h3><small>${esc(p.path)}</small>
+      <p>${
+        live()
+          .filter((a) => p.grants[a.id])
+          .map((a) => esc(a.name) + ' · ' + (p.grants[a.id] === 'edit' ? 'Edit' : 'Read'))
+          .join('<br>') || 'No employee access'
+      }</p>
+      <div class="row">${button('access', 'Access', 'settings-2', p.id, 'outline')}${p.grants[chief()?.id] ? button('planProject', 'Plan with VP', 'network', p.id, 'outline') : ''}
+      ${Object.keys(p.grants).length ? button('projectTask', 'New task', 'plus', p.id, 'primary') : ''}</div></article>`,
+      )
+      .join('')}
+    <div class="row">${button('access', 'Connect project', 'plus', '', 'primary')}</div>`,
+    'projects',
+  );
+}
+function permissionForm(id) {
+  const project = getProject(id);
+  show(
+    project ? 'Project access' : 'Connect project',
+    `<form id="permissions">
+    ${project ? '<p class="sub">' + esc(project.path) + '</p>' : '<label>Local Git root<input name="path" required placeholder="F:\\git\\my-project" autocomplete="off"></label>'}
+    <p class="sub">Read lets an employee inspect committed text files. Edit also lets them create local commits on task branches. No automatic merges or pushes.</p>
+    ${live()
+      .map(
+        (
+          p,
+        ) => `<label class="permission">${face(p)}<span>${esc(p.name)}<small>${esc(p.role)}</small></span>
+      <select name="${p.id}" aria-label="Access for ${esc(p.name)}">${[
+        ['', 'No access'],
+        ['read', 'Read'],
+        ['edit', 'Edit'],
+      ]
+        .map(
+          ([k, v]) =>
+            '<option value="' +
+            k +
+            '" ' +
+            (project?.grants[p.id] === k ? 'selected' : '') +
+            '>' +
+            v +
+            '</option>',
+        )
+        .join('')}</select></label>`,
+      )
+      .join('')}
+    <p class="sub">File names and requested code go to OpenAI through your ChatGPT login. Only connect code you’re authorized to share. Keep secrets out of committed files.</p>
+    <div class="row">${project ? button('disconnect', 'Disconnect', 'unlink', id, 'danger') : button('projects', 'Back', 'arrow-left')}<button class="primary">${project ? 'Save access' : 'Connect project'}</button></div></form>`,
+  );
+  $('#permissions').onsubmit = submit(async (d) => {
+    const grants = Object.fromEntries(
+      live()
+        .filter((p) => d[p.id])
+        .map((p) => [p.id, d[p.id]]),
+    );
+    await update({ action: 'configureProject', id, path: d.path, grants });
+    projectsList();
+  });
+}
+function planProject(id) {
+  const p = getProject(id);
+  show(
+    'Plan with ' + first(chief()),
+    `<form id="planning"><label>Goal for ${esc(p.name)}<textarea name="brief" required maxlength="12000" placeholder="Have the team investigate, implement and review…"></textarea></label>
+    <p class="sub">Your VP can start up to five tasks using the permissions you granted. Project work stays on local branches. You approve handoffs in Tasks.</p>
+    <div class="row"><button class="primary">Plan and delegate</button></div></form>`,
+  );
+  $('#planning').onsubmit = submit(async (d) => {
+    const agent = chief().id;
+    await update({ action: 'start', type: 'chat', agent, projectId: id, brief: d.brief });
+    choose(agent);
+  });
+}
+function repositoryField(projectId) {
+  if (!projects().length) return '';
+  return `<label>Git project<select name="projectId"><option value="">No project</option>${projects()
+    .map(
+      (p) =>
+        `<option value="${p.id}" ${projectId === p.id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.path)}</option>`,
+    )
+    .join('')}</select></label><small id="scope"></small>`;
+}
+function chooseProject() {
+  const f = $('#assignment'),
+    select = f.elements.projectId;
+  if (!select) return;
+  const refresh = () => {
+    const project = getProject(select.value);
+    for (const o of f.elements.who.options) o.disabled = !!project && !project.grants[o.value];
+    if (!f.elements.who.selectedOptions[0] || f.elements.who.selectedOptions[0].disabled)
+      f.elements.who.value = [...f.elements.who.options].find((o) => !o.disabled)?.value || '';
+    const permission = project?.grants[f.elements.who.value];
+    $('#scope').textContent = !project
+      ? ''
+      : permission === 'edit'
+        ? 'Edit access · Changes go to a new local branch.'
+        : permission === 'read'
+          ? 'Read access · Inspection and reporting only.'
+          : 'Grant employee access in Projects first.';
+    for (const box of f.querySelectorAll('[name=depends]')) {
+      const input = getJob(box.value);
+      box.disabled = !!input.projectId && input.projectId !== select.value;
+      if (box.disabled) box.checked = false;
+    }
+    f.querySelector('.primary').disabled = !!project && !permission;
+  };
+  select.onchange = refresh;
+  f.elements.who.onchange = refresh;
+  refresh();
+}
+function gitStatus(j) {
+  if (!j.projectId) return '';
+  const project = getProject(j.projectId),
+    g = j.git;
+  return `<article class="repo"><h3>${icon('folder-git-2')}${esc(project?.name || g?.name || 'Disconnected project')} · ${j.permission === 'edit' ? 'Edit' : 'Read'}</h3>
+    ${g ? `<small>Base commit ${esc(g.base.slice(0, 10))}</small>` : ''}
+    ${g?.progress && j.status === 'working' ? '<p>' + esc(g.progress) + '</p>' : ''}
+    ${g?.files?.length ? '<details><summary>' + g.files.length + ' files inspected</summary><pre>' + esc(g.files.join('\n')) + '</pre></details>' : ''}
+    ${
+      g?.commit
+        ? `<p>Local commit <b>${esc(g.commit.slice(0, 10))}</b></p><code>${esc(g.branch)}</code><pre>${esc(g.stats)}</pre>
+      <small>Git whitespace checks passed. ${g.checked.length} JS or JSON files validated. Project tests were not run. Accepting releases dependent work and leaves this branch unmerged.</small>
+      <div class="row">${project ? button('diff', 'Review diff', 'git-compare', j.id, 'outline') : ''}${button('branch', 'Copy branch', 'copy', j.id, 'outline')}</div>`
+        : j.status === 'delivered'
+          ? '<p>No commit created.</p>'
+          : ''
+    }
+  </article>`;
+}
+async function reviewDiff(id) {
+  const data = await fetch('/action', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'projectDiff', id }),
+  }).then((r) => r.json());
+  if (data.error) throw Error(data.error);
+  show(
+    'Local changes',
+    button('job', 'Back to task', 'arrow-left', id, 'link') +
+      '<pre class="patch">' +
+      data.diff
+        .split('\n')
+        .map(
+          (line) =>
+            '<span class="' +
+            (line.startsWith('+') ? 'plus' : line.startsWith('-') ? 'minus' : '') +
+            '">' +
+            esc(line) +
+            '</span>',
+        )
+        .join('\n') +
+      '</pre>',
+    'diff',
+  );
+}
+
+function assign(id, review = false, projectId = '') {
   if (review && !chief()) return notify('Hire a Vice President to run reviews.');
   const options = live().filter((p) => !review || p !== chief());
   if (!options.length) return notify('Hire a teammate first.');
   show(
     review ? 'Ask the VP to evaluate' : 'Assign a task',
     `<form id="assignment">
+  ${review ? '' : repositoryField(projectId)}
   <label>${review ? 'Employee' : 'Assign to'}<select name="who">${options.map((p) => `<option value="${p.id}" ${p.id === id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.role)}</option>`).join('')}</select></label>
   <label>${review ? 'Focus (optional)' : 'Task brief'}<textarea name="brief" placeholder="${review ? 'What should the VP look for?' : 'Describe the outcome, constraints, and what a good result looks like…'}" maxlength="${review ? 2000 : 12000}" ${review ? '' : 'required'}></textarea></label>
   ${review ? '' : inputs()}
-  <p class="sub">${review ? 'Your VP will review up to five recent task deliveries and your feedback.' : 'Reports go to you and the VP. A teammate may see this brief and approved inputs during a consultation.'}</p>
+  <p class="sub">${review ? 'Your VP will review up to five recent task deliveries and your feedback.' : 'You and an authorized VP receive reports. Consultations share this brief and approved inputs with authorized teammates.'}</p>
   <div class="row"><button class="primary">${review ? 'Start review' : 'Assign task'}</button></div></form>`,
   );
+  chooseProject();
   $('#assignment').onsubmit = submit(async (d) => {
     const job = await update({
       action: 'start',
@@ -427,6 +607,7 @@ function assign(id, review = false) {
       agent: review ? chief().id : d.who,
       subject: review ? d.who : null,
       brief: d.brief,
+      projectId: d.projectId || undefined,
       solo: d.mode === 'solo',
       depends: new FormData($('#assignment')).getAll('depends'),
     });
@@ -525,6 +706,15 @@ function exportReports() {
   const lines = ['# Deskfolk team report', new Date().toLocaleString()];
   for (const j of taskJobs()) {
     lines.push('## ' + label(j.agent) + ' · ' + phase(j), j.brief);
+    if (j.git)
+      lines.push(
+        'Project ' +
+          j.git.name +
+          ' · ' +
+          (j.git.branch || 'Read snapshot') +
+          ' · ' +
+          (j.git.commit || j.git.base),
+      );
     if (j.depends.length)
       lines.push(
         'Inputs from ' +
@@ -572,7 +762,7 @@ function listJobs(view) {
       jobs
         .map(
           (j) =>
-            `<button class="job" data-action="job" data-id="${j.id}"><span class="line"><small>${esc(person(j.subject || j.agent).name)} · ${today(j.time)}</small><span class="pill">${esc(phase(j))}</span></span><strong>${esc(j.brief)}</strong></button>`,
+            `<button class="job" data-action="job" data-id="${j.id}"><span class="line"><small>${esc(person(j.subject || j.agent).name)} · ${today(j.time)}</small><span class="pill">${esc(phase(j))}</span></span><strong>${esc(j.brief)}</strong>${j.projectId ? '<small>' + esc(getProject(j.projectId)?.name || 'Disconnected project') + '</small>' : ''}</button>`,
         )
         .join('') +
       (!jobs.length ? '<p>No ' + view + ' yet.</p>' : '') +
@@ -614,6 +804,7 @@ function jobDetails(id) {
       '</small><p class="sub" style="white-space:pre-wrap;overflow-wrap:anywhere">' +
       esc(j.brief) +
       '</p>' +
+      gitStatus(j) +
       activity(j) +
       (j.result
         ? '<div class="rich">' +
@@ -700,11 +891,13 @@ function listen() {
   recognition = rec;
   $('#mic').classList.add('live');
 }
-async function send(text) {
+async function send(text, projectId) {
   if (!text.trim() || !current() || working(current())) return;
   stopVoice();
   const agent = selected;
-  await update({ action: 'start', type: 'chat', agent, brief: text });
+  const type = projectId && current().kind !== 'vp' ? 'task' : 'chat';
+  await update({ action: 'start', type, agent, brief: text, projectId });
+  if (selected === agent && projectId) $('#destination').value = '';
   if (selected === agent && draft.value === text) {
     draft.value = '';
     resize();
@@ -716,6 +909,38 @@ async function act(action, id) {
     case 'office':
       dialog.close();
       window.scrollTo(0, 0);
+      break;
+    case 'projects':
+      projectsList();
+      break;
+    case 'access':
+      permissionForm(id);
+      break;
+    case 'planProject':
+      planProject(id);
+      break;
+    case 'projectTask':
+      assign(selected, false, id);
+      break;
+    case 'branch':
+      await navigator.clipboard.writeText(getJob(id).git.branch);
+      $('[data-action=branch]').textContent = 'Copied';
+      break;
+    case 'diff':
+      await reviewDiff(id);
+      break;
+    case 'disconnect':
+      show(
+        'Disconnect project?',
+        '<p>Access stops for all employees. Existing local branches and office history remain. Pending tasks will need to be cancelled.</p><div class="row">' +
+          button('access', 'Back', '', id) +
+          button('disconnectProject', 'Disconnect', 'unlink', id, 'danger right') +
+          '</div>',
+      );
+      break;
+    case 'disconnectProject':
+      await update({ action, id });
+      projectsList();
       break;
     case 'team':
       teamList();
@@ -857,7 +1082,7 @@ document.addEventListener('click', async (e) => {
 });
 form.onsubmit = (e) => {
   e.preventDefault();
-  send(draft.value).catch((err) => notify(err.message));
+  send(draft.value, $('#destination').value || undefined).catch((err) => notify(err.message));
 };
 draft.oninput = resize;
 draft.onkeydown = (e) => {

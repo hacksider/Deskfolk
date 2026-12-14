@@ -621,6 +621,21 @@ aside {
   width: 16px;
   height: 16px;
 }
+#destination {
+  margin: 0 16px 9px;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 8px;
+  background: #fafaff;
+  color: var(--muted);
+  font-size: 12px;
+  min-width: 0;
+}
+#destination:has(option:checked:not([value=''])) {
+  background: var(--soft);
+  color: var(--violet);
+  font-weight: 700;
+}
 #composer {
   display: flex;
   align-items: flex-end;
@@ -1172,5 +1187,112 @@ nav {
   }
   dialog {
     padding: 16px;
+  }
+}
+.repo {
+  margin: 12px 0;
+  border: 1px solid var(--edge);
+  padding: 15px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.repo h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.repo h3 .icon {
+  color: var(--violet);
+}
+.repo p,
+.repo details {
+  font-size: 13px;
+  margin: 10px 0;
+}
+.repo summary {
+  cursor: pointer;
+}
+.repo code {
+  color: var(--violet);
+  user-select: all;
+}
+.repo pre,
+.patch {
+  max-width: 100%;
+  overflow: auto;
+  padding: 12px;
+  background: #f5f5fb;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.permission {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.permission .avatar {
+  width: 38px;
+  height: 38px;
+}
+.permission span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+dialog .permission select {
+  width: 122px;
+  margin-left: auto;
+  flex: none;
+}
+dialog:has(.patch) {
+  width: min(950px, 96vw);
+}
+.patch {
+  line-height: 1.7;
+}
+.patch .plus {
+  background: #d4f6e9;
+  color: #18694e;
+}
+.patch .minus {
+  background: #ffe2e6;
+  color: #9c2b45;
+}
+@media (max-width: 1370px) {
+  header .wrap {
+    gap: 16px;
+  }
+  nav {
+    gap: 10px;
+  }
+  nav button {
+    gap: 4px;
+  }
+  .owner {
+    display: none;
+  }
+}
+@media (max-width: 1140px) {
+  nav .icon {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  header .wrap {
+    gap: 0;
+  }
+  nav {
+    gap: 3px;
+    overflow: auto;
+  }
+  nav button {
+    font-size: 11px;
+  }
+}
+@media (max-width: 410px) {
+  nav button {
+    padding: 0 1px;
+    font-size: 10px;
   }
 }

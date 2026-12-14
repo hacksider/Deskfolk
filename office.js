@@ -1,4 +1,5 @@
 import { TaskBoard, worker, pending } from './coordination.js';
+import { Projects } from './projects.js';
 import { randomUUID } from 'node:crypto';
 
 const greeting = (text, extra = {}) => ({ text, time: Date.now(), ...extra });
@@ -59,6 +60,7 @@ export class Office {
     this.state = state;
     this.save = save;
     this.ask = ask;
+    this.projects = new Projects(this);
     this.board = new TaskBoard(this);
     for (const job of state.jobs) {
       if (job.status === 'working')
@@ -124,6 +126,7 @@ export class Office {
       ),
       'Finish or cancel pending tasks involving this employee first.',
     );
+    for (const project of this.projects.items) delete project.grants[id];
     p.fired = Date.now();
     this.save();
   }
@@ -148,8 +151,29 @@ export class Office {
       time: Date.now(),
       status: 'working',
     };
+    if (options.projectId) {
+      check(
+        type === 'task' || (type === 'chat' && p.kind === 'vp'),
+        'Use a task or ask the VP to plan project work.',
+      );
+      const project = this.projects.require(options.projectId, p.id);
+      job.projectId = project.id;
+      job.permission = options.permission || project.grants[p.id];
+      check(
+        job.permission !== 'edit' || project.grants[p.id] === 'edit',
+        'This assignment requires edit access.',
+      );
+      job.previous = options.previous;
+    }
     if (type === 'task') {
       this.board.init(job, { ...options, depends: this.board.validate(options.depends) });
+      for (const id of job.depends) {
+        const input = this.board.task(id);
+        check(
+          !input.projectId || input.projectId === job.projectId,
+          'Use prerequisites from the same project.',
+        );
+      }
       job.status = 'queued';
     }
     this.state.jobs.unshift(job);
@@ -175,12 +199,29 @@ export class Office {
     for (const [job, p] of runs) this.run(job, p);
   }
   evidence(id) {
-    return this.state.jobs.filter((j) => j.agent === id && j.type === 'task' && j.result);
+    return this.state.jobs.filter(
+      (j) =>
+        j.agent === id &&
+        j.type === 'task' &&
+        j.result &&
+        this.projects.allowed(j.projectId, this.chief()?.id),
+    );
   }
   prompt(job, p) {
-    const team = active(this.state).map(({ id, name, role, kind }) => ({ id, name, role, kind }));
+    const project = job.projectId && this.projects.require(job.projectId, p.id);
+    const team = active(this.state)
+      .filter((a) => !project || project.grants[a.id])
+      .map(({ id, name, role, kind }) => ({ id, name, role, kind, permission: project?.grants[id] }));
     const context = p.messages
-      .filter((m) => (!m.update || m.assignment) && (!job.id || m.job !== job.id))
+      .filter((m) => {
+        const prior = this.state.jobs.find((j) => j.id === (m.job || m.result || m.error || m.link));
+        return (
+          prior?.type !== 'review' &&
+          prior?.projectId === job.projectId &&
+          (!m.update || m.assignment) &&
+          (!job.id || m.job !== job.id)
+        );
+      })
       .slice(-16)
       .map((m) => {
         const delivery = m.link && this.state.jobs.find((j) => j.id === m.link && j.manager === p.id);
@@ -208,6 +249,13 @@ export class Office {
         ? 'Only the task, approved inputs and associated discussion are shared.'
         : 'Private history: ' + JSON.stringify(context),
     ];
+    if (project) {
+      instructions.push(
+        'Selected project: ' +
+          project.name +
+          '. Only listed employees have access. Assign implementation only to edit-enabled employees. Do not disclose source or credentials in reports.',
+      );
+    }
     if (job.type === 'task') return [...instructions, ...this.board.context(job)].join('\n');
     if (job.type === 'review') {
       const evidence = this.evidence(job.subject)
@@ -225,7 +273,7 @@ export class Office {
     } else if (p.kind === 'vp') {
       instructions.push(
         'As VP, use the following status reports to answer progress and issue questions: ' +
-          JSON.stringify(this.board.overview()),
+          JSON.stringify(this.board.overview(job.projectId)),
         'For hiring advice, recommend a unique candidate with recommendation {name,role,trait,method} or null. Never hire or fire directly. Set plan to [] for advice, greetings, status or staffing questions. For actionable requests, delegate using plan, up to five steps {id (exact roster ID), brief (self-contained task), after (1-based earlier step numbers required as approved inputs)}. Prefer the BSA for requirements. Independent tasks have after: [] and may run concurrently. Give each person clear ownership. Combine the team’s contributions in a final dependent task when useful. Do not duplicate work or share private chat history. The app dispatches and tracks tasks automatically.',
       );
     }
@@ -244,7 +292,12 @@ export class Office {
   async run(job, p) {
     try {
       const mode = job.type === 'task' ? 'task' : p.kind === 'vp' && job.type === 'chat';
-      const response = await this.ask(this.prompt(job, p), mode);
+      const prompt = this.prompt(job, p);
+      const response =
+        job.projectId && job.type === 'task'
+          ? await this.projects.work(job, p, prompt)
+          : await this.ask(prompt, mode);
+      if (job.projectId) this.projects.require(job.projectId, p.id);
       if (!response?.answer?.trim()) throw Error('Empty response. Please retry.');
       if (job.type === 'task') this.board.receive(job, p, response);
       else {
@@ -254,7 +307,7 @@ export class Office {
         p.messages.push(greeting(answer, { recommendation, result: job.id }));
         if (mode === true && plan?.length) {
           try {
-            this.board.delegate(p, plan);
+            this.board.delegate(p, plan, job.projectId);
           } catch (e) {
             p.messages.push(greeting('I couldn’t dispatch the plan. ' + e.message));
           }
@@ -274,6 +327,13 @@ export class Office {
     );
     const p = accept ? null : this.person(job.agent);
     if (!accept) {
+      if (job.projectId) {
+        const project = this.projects.require(job.projectId, p.id);
+        check(
+          job.permission !== 'edit' || project.grants[p.id] === 'edit',
+          'Restore edit access before requesting a revision.',
+        );
+      }
       job.feedback = field(feedback, 2000);
     }
     job.status = accept ? 'accepted' : 'revision';
@@ -291,7 +351,13 @@ export class Office {
         null,
         job.source,
         job.manager,
-        { depends: job.depends, solo: job.solo },
+        {
+          depends: job.depends,
+          solo: job.solo,
+          projectId: job.projectId,
+          permission: job.permission,
+          previous: job.id,
+        },
       );
       this.board.redirect(job, replacement);
     }
