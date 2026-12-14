@@ -1650,6 +1650,23 @@ function speak(text) {
   speech.lang = localStorage.lang || 'en-US';
   window.speechSynthesis.speak(speech);
 }
+// Older browsers lack native backdrop dismissal. Require both ends of a click outside.
+if (!('closedBy' in dialog)) {
+  let startedOutside = false;
+  const onBackdrop = (event) => {
+    if (event.target !== dialog) return false;
+    const { left, right, top, bottom } = dialog.getBoundingClientRect();
+    const { clientX: x, clientY: y } = event;
+    return x < left || x >= right || y < top || y >= bottom;
+  };
+  dialog.addEventListener('pointerdown', (event) => {
+    startedOutside = event.isPrimary && event.button === 0 && onBackdrop(event);
+  });
+  dialog.addEventListener('click', (event) => {
+    if (startedOutside && onBackdrop(event)) dialog.close();
+    startedOutside = false;
+  });
+}
 dialog.addEventListener('close', () => {
   if ($('#response')) stopVoice();
 });
