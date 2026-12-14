@@ -1380,9 +1380,15 @@ async function act(action, id) {
     case 'download': {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(
-        new Blob([action === 'export' ? exportReports() : getJob(id).result], {
-          type: 'text/markdown',
-        }),
+        new Blob(
+          [
+            '<!-- Deskfolk private export -->\n',
+            action === 'export' ? exportReports() : getJob(id).result,
+          ],
+          {
+            type: 'text/markdown',
+          },
+        ),
       );
       a.download =
         action === 'export' ? 'Deskfolk-team-report.md' : 'Deskfolk-' + id.slice(0, 8) + '.md';

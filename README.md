@@ -1,4 +1,4 @@
-# Deskfolk 1.7.0
+# Deskfolk 1.7.1
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -70,7 +70,7 @@ Open **Reports** for team progress, discussions, open issues, next steps and a d
 1. Install Git and open **Projects → Connect project**. Enter the absolute path to a trusted local repository root with at least one commit. Connect a local clone for a hosted repository.
 2. Grant each employee **Read** to inspect committed files or **Edit** to create task branches. Everyone starts with **No access**. Only connect code you may share with OpenAI. Filenames and requested content are sent to the model. Deskfolk excludes common credential paths, symlinks, submodules, binary data and files larger than 512 KiB. This filtering cannot identify every secret.
 3. Choose **New task** to assign a specific employee. Give your VP at least Read access to use **Plan with VP**. Only employees granted access can receive project work or answer project consultations. A consultant can inspect code but cannot commit on another employee’s task. Choose the project above the chat box to dictate or type one assignment. The VP plans and delegates. Other employees take a direct task. The selector resets after sending.
-4. Open **Tasks** to see the base commit, inspected files, results and **Review diff**. The app uses Git objects and a temporary index to create a local `deskfolk/<task-id>` branch. It leaves the current branch, staged changes, working files and remote untouched. **Accept** releases follow-ups without merging. Use **Copy branch** to review or integrate the result with your normal Git tools.
+4. Open **Tasks** to see the base commit, inspected files, results and **Review diff**. The app uses Git objects and a temporary index to create a local `deskfolk/<random-id>` branch. Commit messages omit the task brief. It leaves the current branch, staged changes, working files and remote untouched. **Accept** releases follow-ups without merging. Use **Copy branch** to review or integrate the result with your normal Git tools.
 
 Assignments start from the local HEAD when work begins. Revisions start from the preceding delivery. Dependent work uses the newest compatible approved snapshot from the same project. If branch histories diverge, integrate them yourself before assigning combined work. No remote fetch, push, package installation, project scripts or arbitrary shell commands run on behalf of employees.
 
@@ -82,4 +82,12 @@ Every request runs through local Codex with **GPT-6.3 Astra** and **high** reaso
 
 Deskfolk handles plans, analysis, drafts and local Git changes. Each request starts a fresh read-only Codex process with the employee’s profile. Deskfolk handles authorized Git operations. Chat includes up to 16 recent messages in scope. Tracked tasks use their own discussion and approved inputs (up to 12,000 characters per delivery). The VP sees project reports and work samples only for authorized projects.
 
-The server listens on loopback only. The single-user office is stored unencrypted in `.deskfolk/office.json`, excluded from Git. Other local processes with access to the computer may be able to read it. Firing retires an agent and retains past records. Stop the server before copying or restoring the office file. Interrupted requests can be retried from chat or the relevant work list.
+The server listens on loopback only. On Windows the default office lives in `%LOCALAPPDATA%\Deskfolk\Offices\<installation-id>\office.json`. Other systems use the local data directory. The ID derives from the installation path. Moving or renaming the installation changes the ID. The server prints the exact location at startup. To choose another directory, set `DESKFOLK_DATA` to a path outside any Git repository. Stop the server before copying or restoring the file.
+
+Upgrades import the previous `.deskfolk/office.json` once when the default location is empty. The old copy stays ignored. Keep backups and downloaded reports outside repositories. Records are unencrypted and accessible to processes with access to your files. Firing retires an agent and retains past records. Interrupted requests can be retried from chat or the relevant work list.
+
+### Git privacy checks
+
+Run `node protect-git.mjs audit` to check reachable commits for private file paths, recognizable Deskfolk databases and report exports. Run `node protect-git.mjs install` from the repository root to install local pre-commit and pre-push checks. They refuse to overwrite existing hooks. Each clone needs its own installation. The checks examine staged files and outgoing commits, including earlier commits containing files removed later. They stop if the content being checked exceeds the 64 MiB buffer.
+
+Git ignores common local files and exports. The checks cannot recognize every secret, pasted conversation, renamed older task export or archive. Review diffs and Git author information before sharing. Local hooks can be bypassed. Deskfolk applies its own file safeguards when creating isolated project branches and never pushes them.

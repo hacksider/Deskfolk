@@ -1,5 +1,6 @@
 import http from 'node:http';
-import { readFileSync, existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, renameSync, writeFileSync } from 'node:fs';
+import { officeFile } from './storage.js';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { Office, newOffice } from './office.js';
@@ -10,8 +11,7 @@ process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const port = Number(process.env.PORT || 4376);
 const address = '127.0.0.1:' + port;
 const origin = 'http://' + address;
-const dir = process.env.DESKFOLK_DATA || '.deskfolk';
-const file = dir + '/office.json';
+let file;
 const { version } = JSON.parse(readFileSync('package.json'));
 const files = {
   '/': 'public/index.html',
@@ -41,7 +41,7 @@ let office,
   revision = Date.now(),
   online = false;
 function save() {
-  writeFileSync(file + '.tmp', JSON.stringify(state), { flush: true });
+  writeFileSync(file + '.tmp', JSON.stringify(state), { flush: true, mode: 0o600 });
   renameSync(file + '.tmp', file);
   revision++;
 }
@@ -171,7 +171,7 @@ server.on('error', async (err) => {
   throw err;
 });
 server.listen(port, '127.0.0.1', () => {
-  mkdirSync(dir, { recursive: true });
+  file = officeFile();
   state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : newOffice();
   office = new Office(state, save, ask);
   office.lounge.automatic();
@@ -179,5 +179,6 @@ server.listen(port, '127.0.0.1', () => {
   refresh();
   setInterval(refresh, 60000).unref();
   console.log('Deskfolk ' + version + '  ' + origin + '  |  Keep this window open while working.');
+  console.log('Local office data: ' + file);
   open();
 });

@@ -1,4 +1,23 @@
 node_modules/
-.deskfolk/
 *.log
 screenshots/
+
+# Private office records, temporary saves, exports and local backups
+.deskfolk*
+office.json*
+office-*.json*
+Deskfolk-*.md
+.codex/
+.agents/
+
+# Local configuration and credentials
+.env
+.env.*
+.npmrc
+.netrc
+credentials*.json
+secrets*.json
+*.pem
+*.key
+*.p12
+*.pfx

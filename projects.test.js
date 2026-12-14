@@ -69,6 +69,8 @@ test('a project employee commits on an isolated branch without touching local ed
   const job = start();
   await settle();
   assert.equal(job.status, 'delivered', job.error);
+  assert.equal(git('log', '-1', '--format=%B', job.git.branch), 'Apply proposed project changes');
+  assert.ok(!job.git.branch.includes(job.id));
   assert.match(calls[1].prompt, /a-b/);
   assert.doesNotMatch(calls[1].prompt, /STAGED|PRIVATE_TOKEN/);
   assert.equal(git('branch', '--show-current'), 'main');
@@ -140,7 +142,15 @@ test('a downstream task reads approved Git content and a revision starts on the 
 
 test('file restrictions and validation keep rejected changes off branches', async (t) => {
   const { start, replies, calls, git } = fixture(t);
-  for (const path of ['.env', '../outside', 'C:/system', 'nested/.git/config', 'oops.json']) {
+  for (const path of [
+    '.env',
+    '../outside',
+    'C:/system',
+    'nested/.git/config',
+    'oops.json',
+    'office.json.tmp',
+    'Deskfolk-team-report.md',
+  ]) {
     replies.push({ read: [{ path: '.env', line: 1 }] });
     replies.push(...Array(3).fill({ result, edits: [{ path, find: '', replace: 'invalid' }] }));
     const job = start();
@@ -148,5 +158,15 @@ test('file restrictions and validation keep rejected changes off branches', asyn
     assert.equal(job.status, 'failed');
     assert.doesNotMatch(calls.at(-1).prompt, /PRIVATE_TOKEN/);
   }
+  assert.equal(git('branch'), '* main');
+});
+test('renamed copies of office state cannot be written to project branches', async (t) => {
+  const { start, replies, git } = fixture(t);
+  const replace = JSON.stringify(newOffice());
+  replies.push(...Array(4).fill({ result, edits: [{ path: 'backup.txt', find: '', replace }] }));
+  const job = start();
+  await settle();
+  assert.equal(job.status, 'failed');
+  assert.match(job.error, /private office/);
   assert.equal(git('branch'), '* main');
 });
