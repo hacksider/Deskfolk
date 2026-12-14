@@ -30,10 +30,12 @@ export function interactions(state, id, filter = 'all') {
             )?.id;
         add(
           issue.from,
-          recipient ?? (issue.from === task.agent ? null : task.agent),
+          issue.kind === 'question'
+            ? null
+            : (recipient ?? (issue.from === task.agent ? null : task.agent)),
           issue.message,
           issue.time,
-          issue.blocking ? 'Blocker' : 'Risk',
+          issue.kind === 'question' ? 'Question for you' : issue.blocking ? 'Blocker' : 'Risk',
         );
       }
       if (task.report && task.result) {

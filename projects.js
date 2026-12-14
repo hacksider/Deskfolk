@@ -282,7 +282,10 @@ export class Projects {
       const { result, read: requests = [], edits = [] } = response;
       feedback = '';
       if (edits.length && !edit) throw Error('Read-only project tasks cannot change files.');
-      if (edits.length && (!result || result.consult || result.issue?.blocking))
+      if (
+        edits.length &&
+        (!result || result.consult || result.issue?.blocking || result.ownerQuestion)
+      )
         throw Error('Finish consultation or resolve the blocker before submitting edits.');
       try {
         if (!result) {

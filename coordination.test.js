@@ -2,6 +2,51 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as settle } from 'node:timers/promises';
 import { Office, newOffice } from './office.js';
+import { interactions } from './public/interactions.js';
+
+test('an employee can ask the owner on solo work and resume after restart', async () => {
+  const { bsa, assign, state, calls } = team(() => ({
+    answer: 'Waiting',
+    ownerQuestion: 'Which currency?',
+  }));
+  const job = assign(bsa, 'Calculate costs', { solo: true });
+  await settle();
+  assert.equal(job.status, 'blocked');
+  assert.equal(calls.length, 1);
+  assert.equal(bsa.messages.at(-1).question, 0);
+  const restored = new Office(
+    structuredClone(state),
+    () => {},
+    async (prompt) => ({ answer: prompt.includes('EUR') ? 'Converted' : 'Wrong' }),
+  );
+  restored.board.resolve(job.id, 0, 'Use EUR');
+  await settle();
+  assert.equal(restored.board.task(job.id).result, 'Converted');
+  assert.throws(() => restored.board.resolve(job.id, 0, 'Duplicate'));
+});
+test('the VP can ask for a decision while consulting and relay it to the requester', async () => {
+  const { vp, bsa, assign, office, state, calls } = team(
+    (_, n) =>
+      [
+        { answer: 'Advice', consult: { id: vp.id, question: 'When is launch?' } },
+        { answer: 'Waiting', ownerQuestion: 'Can we ship Friday?' },
+        { answer: 'Friday confirmed.' },
+        { answer: 'Scheduled.' },
+      ][n - 1],
+  );
+  const job = assign(bsa, 'Plan release');
+  await settle();
+  assert.equal(calls.length, 2);
+  assert.equal(job.consult.agent, vp.id);
+  assert.equal(interactions(state, vp.id)[0].lines.at(-1).to, null);
+  office.board.resolve(job.id, 0, 'Yes, Friday.');
+  await settle();
+  assert.match(calls[2].prompt, /Yes, Friday/);
+  assert.match(calls[2].prompt, /Decisive strategist/);
+  assert.match(calls[3].prompt, /Friday confirmed/);
+  assert.equal(job.thread[1].to, vp.id);
+  assert.equal(job.result, 'Scheduled.');
+});
 
 function team(respond) {
   const state = newOffice(),
@@ -21,7 +66,8 @@ function team(respond) {
     },
   );
   const [vp, bsa] = state.people;
-  const assign = (p, brief, options) => office.start(p.id, 'task', brief, null, 'You', null, options);
+  const assign = (p, brief, options) =>
+    office.start(p.id, 'task', brief, null, 'You', null, options);
   return { office, state, vp, bsa, calls, assign };
 }
 
@@ -136,7 +182,9 @@ test('dependencies follow revisions and failed retries without losing links', as
   await settle();
   office.decide(first.id, false, 'Add details');
   await settle();
-  const replacement = state.jobs.find((j) => j.type === 'task' && j.agent === bsa.id && j !== first);
+  const replacement = state.jobs.find(
+    (j) => j.type === 'task' && j.agent === bsa.id && j !== first,
+  );
   assert.deepEqual(dependent.depends, [replacement.id]);
   office.decide(replacement.id, true);
   await settle();

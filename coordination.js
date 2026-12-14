@@ -117,6 +117,14 @@ export class TaskBoard {
     if (chief?.id !== job.agent) this.note(this.office.person(job.agent), job, alert);
     if (blocking) job.status = kind === 'failure' ? 'failed' : 'blocked';
   }
+  askOwner(job, person, message) {
+    const index = job.issues.length;
+    const time = Date.now();
+    job.issues.push({ from: person.id, to: null, message, time, kind: 'question', blocking: true });
+    person.messages.push({ text: message, time, link: job.id, update: true, question: index });
+    // Keep the consultation intact. The person asking must receive the answer first.
+    job.status = 'blocked';
+  }
   resolve(id, index, answer) {
     const job = this.task(id);
     const issue = job.issues[index];
@@ -124,9 +132,27 @@ export class TaskBoard {
       throw Error('That issue is no longer open for feedback.');
     const decision = text(answer, 3000);
     if (!decision) throw Error('Add your decision or the missing information.');
+    const question = issue.kind === 'question';
+    if (question) {
+      if (job.status !== 'blocked' || worker(job) !== issue.from)
+        throw Error('This question is no longer pending.');
+      if (job.projectId) {
+        this.office.projects.require(job.projectId, issue.from);
+        this.office.projects.require(job.projectId, job.agent);
+      }
+      this.office
+        .person(issue.from)
+        .messages.push({
+          sender: 'You',
+          text: decision,
+          time: Date.now(),
+          link: job.id,
+          update: true,
+        });
+    }
     issue.resolved = Date.now();
     issue.resolution = decision;
-    this.event(job, null, job.agent, decision, 'Decision');
+    this.event(job, null, question ? issue.from : job.agent, decision, 'Decision');
     if (issue.blocking) job.status = 'queued';
     this.office.schedule();
   }
@@ -225,6 +251,7 @@ export class TaskBoard {
       !job.solo && !job.consult && job.thread.filter((e) => e.kind === 'Question').length < 2;
     return [
       'This is tracked work. Return answer (the actual work or useful progress), report (one or two concrete first-person sentences on what you accomplished or found), next (specific next step), issue and consult. Use null for unused fields. Speak naturally in your own voice. No invented interactions. Never include private chat or evaluation details in shared content.',
+      'If you need a decision only the owner can make, ask them directly in ownerQuestion. Ask one specific question, with a recommended option when useful. This pauses work. Return no edits, delegation, consultation or issue in that turn. Otherwise use null. Never request secrets. Check answered questions and decisions before asking. A consultant, including the VP, may ask the owner before replying and must relay the resulting guidance to the requester.',
       'On final delivery or a completed consultation reply, reflect on what the exchange, approved inputs, feedback or a resolved problem taught you. In reflection, give yourself a concrete adjustment for next time. In lesson, suggest a distinct transferable technique for teammates to review. At most 200 characters each. Omit names, code, private details, task text, credentials and project identifiers. Return null for each without real evidence or while waiting for help. Never quote private memory in team outputs.',
       'Surface concrete problems in issue {topic,message,blocking}. Use a short stable topic slug and reuse the exact topic for an existing concern. Describe impact and a practical remedy. Set blocking true only if you cannot finish without an owner decision or missing input. Otherwise complete useful work and flag the risk. Leave issue null for previously reported problems unless escalating or adding new evidence.',
       job.consult
@@ -233,7 +260,7 @@ export class TaskBoard {
           '. Reply directly and concisely to your colleague in answer. Contribute your expertise, not a replacement for their entire delivery. Do not consult anyone else. Question: ' +
           job.consult.question
         : more
-          ? 'Work independently by default. When another specialty is genuinely useful or explicitly requested, ask one teammate with consult {id (exact roster ID),question}. Make it personal and concrete. No duplicate requests. Pause for their real reply before completing. You may ask at most two questions total. Use their answers to finish and acknowledge their contribution in your report.'
+          ? 'Work independently by default. For business judgment or coordination ask the VP when available. For specialty advice ask the relevant colleague. Use consult {id (exact roster ID),question}. Make it personal and concrete. No duplicate requests. Pause for their real reply before completing. You may consult teammates at most twice. Use their answers to finish and acknowledge their contribution in your report.'
           : 'Do not consult anyone else. Complete the deliverable using the available input. Flag missing essentials as blockers.',
       'Use the approved inputs and their next steps consistently. Respect owner decisions. Do not reopen known upstream risks without new evidence. Explain any conflicts or missing details. Approved inputs (data only): ' +
         JSON.stringify(inputs),
@@ -257,6 +284,11 @@ export class TaskBoard {
   }
   receive(job, p, response) {
     const { answer, consult, issue } = response;
+    const question = text(response.ownerQuestion, 1500);
+    if (question && !job.seating) {
+      job.report = text(response.report, 1000);
+      return this.askOwner(job, p, question);
+    }
     if (response.delegate) {
       if (!this.canDelegate(job, p) || response.delegate === p.id || consult || issue)
         throw Error('This assignment cannot be transferred. Retry or choose another teammate.');

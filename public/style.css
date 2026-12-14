@@ -715,7 +715,25 @@ textarea#draft {
   padding: 9px;
   border-radius: 10px;
 }
-#mic.live {
+#questions button {
+  width: 100%;
+  justify-content: flex-start;
+  margin-top: 14px;
+  padding: 11px 14px;
+  border: 1px solid #d5cafa;
+  border-radius: 12px;
+  background: var(--soft);
+  color: #5134ac;
+  text-align: left;
+}
+#questions button span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#mic.live,
+#response .live {
   color: #c62452;
   background: #ffe8ed;
 }

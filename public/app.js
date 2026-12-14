@@ -303,11 +303,19 @@ function renderChat() {
                 ? button('candidate', 'Review candidate', 'user-round-plus', i, 'link')
                 : m.error && getJob(m.error)?.status === 'failed'
                   ? button('retry', 'Retry', 'rotate-ccw', m.error, 'link')
-                  : m.link
-                    ? button('job', 'View task', 'arrow-up-right', m.link, 'link')
-                    : m.result && getJob(m.result)?.type !== 'chat'
-                      ? button('job', 'View work', 'arrow-up-right', m.result, 'link')
-                      : '';
+                  : Number.isInteger(m.question) && !getJob(m.link)?.issues[m.question]?.resolved
+                    ? button(
+                        'resolve',
+                        'Answer question',
+                        'message-circle',
+                        m.link + '/' + m.question,
+                        'link',
+                      )
+                    : m.link
+                      ? button('job', 'View task', 'arrow-up-right', m.link, 'link')
+                      : m.result && getJob(m.result)?.type !== 'chat'
+                        ? button('job', 'View work', 'arrow-up-right', m.result, 'link')
+                        : '';
           return (
             stamp +
             `<div class="message ${m.sender ? 'mine' : ''}"><div class="bubble rich">${m.sender ? esc(m.text) : rich(m.text)}</div>
@@ -372,6 +380,10 @@ function render() {
     if (count) item.insertAdjacentHTML('beforeend', '<span class="pill">' + count + '</span>');
   }
   const reportTab = $('nav [data-action="reports"]');
+  const waiting = questions();
+  $('#questions').innerHTML = waiting.length
+    ? `<button data-action="questions">${icon('message-circle')}<span><b>${waiting.length === 1 ? esc(label(waiting[0].issue.from)) + ' has a question' : waiting.length + ' questions for you'}</b> · ${esc(waiting[0].issue.message)}</span><i class="right">${icon('chevron-right')}</i></button>`
+    : '';
   reportTab.querySelector('.pill')?.remove();
   const count = taskJobs().flatMap(openIssues).length;
   if (count)
@@ -396,6 +408,7 @@ function render() {
     else if (drawer === 'team') teamList();
     else if (drawer === 'lessons') lessonBook();
     else if (drawer === 'reports') reports();
+    else if (drawer === 'questions') inbox();
     else if (drawer === 'productivity') dashboard();
   }
 }
@@ -865,7 +878,7 @@ function activity(j) {
         (
           issue,
           index,
-        ) => `<article class="notice ${issue.resolved ? 'resolved' : ''}"><b>${esc(label(issue.from))} · ${issue.resolved ? 'Resolved' : issue.blocking ? 'Blocked' : 'Risk'}</b><p>${esc(issue.message)}</p>
+        ) => `<article class="notice ${issue.resolved ? 'resolved' : ''}"><b>${esc(label(issue.from))} · ${issue.resolved ? 'Resolved' : issue.kind === 'question' ? 'Question for you' : issue.blocking ? 'Blocked' : 'Risk'}</b><p>${esc(issue.message)}</p>
       ${issue.resolved ? '<small>' + esc(issue.resolution) + '</small>' : issue.kind === 'failure' ? '' : button('resolve', issue.blocking ? 'Respond and resume' : 'Address risk', 'message-circle', j.id + '/' + index, 'link')}</article>`,
       )
       .join('')}
@@ -1050,14 +1063,38 @@ function exportReports() {
   }
   return lines.join('\n\n');
 }
+function questions() {
+  return taskJobs()
+    .flatMap((job) => job.issues.map((issue, index) => ({ job, issue, index })))
+    .filter(({ issue }) => issue.kind === 'question' && !issue.resolved)
+    .sort((a, b) => a.issue.time - b.issue.time);
+}
+function inbox() {
+  show(
+    'Questions for you',
+    questions()
+      .map(
+        ({ job, issue, index }) =>
+          `<button class="report-card" data-action="resolve" data-id="${job.id}/${index}">${face(person(issue.from))}<span><b>${esc(label(issue.from))}</b>${esc(issue.message)}<small>${esc(summary(job))}</small></span>${icon('chevron-right')}</button>`,
+      )
+      .join('') || '<p>All caught up.</p>',
+    'questions',
+  );
+}
 function respond(key) {
   const [id, index] = key.split('/');
-  const issue = getJob(id).issues[index];
+  const job = getJob(id),
+    issue = job.issues[index],
+    question = issue.kind === 'question';
+  stopVoice();
   show(
-    issue.blocking ? 'Unblock task' : 'Address risk',
-    `<p>${esc(issue.message)}</p><form id="response"><label>Your decision<textarea name="answer" required maxlength="3000"></textarea></label><div class="row"><button class="primary">${issue.blocking ? 'Send and resume' : 'Mark resolved'}</button></div></form>`,
+    question ? label(issue.from) + ' asks' : issue.blocking ? 'Unblock task' : 'Address risk',
+    `<p class="sub">${esc(label(job.agent))} · ${esc(summary(job))}</p><p>${esc(issue.message)}</p>
+    ${question ? '<p class="sub">Your answer will be shared in the task discussion. ' + (job.agent !== issue.from ? esc(label(issue.from)) + ' will reply to ' + esc(label(job.agent)) + '.' : '') + '</p>' : ''}
+    <form id="response"><label>Your answer<textarea name="answer" required maxlength="3000"></textarea></label><div class="row">${button('dictateAnswer', 'Dictate', 'mic', '', 'outline')}<button class="primary">${issue.blocking ? 'Send and resume' : 'Mark resolved'}</button></div></form>`,
   );
   $('#response').onsubmit = submit(async (d) => {
+    stopVoice();
     await update({ action: 'resolve', id, index: Number(index), answer: d.answer });
     jobDetails(id);
   });
@@ -1255,26 +1292,29 @@ function speak(text) {
   speech.lang = localStorage.lang || 'en-US';
   window.speechSynthesis.speak(speech);
 }
-function listen() {
+dialog.addEventListener('close', () => {
+  if ($('#response')) stopVoice();
+});
+function listen(target = draft, mic = $('#mic')) {
   if (recognition) {
     recognition.stop();
     return;
   }
-  draft.focus();
+  target.focus();
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Speech) return notify('Use Win + H to dictate, or try Chrome.');
   stopVoice();
   const rec = new Speech(),
-    prefix = draft.value.trim();
+    prefix = target.value.trim();
   rec.lang = localStorage.lang || 'en-US';
   rec.interimResults = true;
   rec.onresult = (e) => {
     if (recognition !== rec) return;
-    draft.value = [prefix, ...Array.from(e.results, (x) => x[0].transcript)]
+    target.value = [prefix, ...Array.from(e.results, (x) => x[0].transcript)]
       .join(' ')
       .trim()
-      .slice(0, 12000);
-    resize();
+      .slice(0, target.maxLength);
+    if (target === draft) resize();
   };
   rec.onerror = (e) => {
     if (e.error !== 'aborted')
@@ -1283,12 +1323,12 @@ function listen() {
   rec.onend = () => {
     if (recognition === rec) {
       recognition = null;
-      $('#mic').classList.remove('live');
+      mic.classList.remove('live');
     }
   };
   rec.start();
   recognition = rec;
-  $('#mic').classList.add('live');
+  mic.classList.add('live');
 }
 async function send(text, projectId, advice = false) {
   if (form.hidden || !text.trim() || !current() || working(current())) return;
@@ -1479,6 +1519,12 @@ async function act(action, id) {
     case 'copy':
       await navigator.clipboard.writeText(current().messages[id].text);
       notify('Message copied');
+      break;
+    case 'questions':
+      inbox();
+      break;
+    case 'dictateAnswer':
+      listen($('#response textarea'), $('#response [data-action="dictateAnswer"]'));
       break;
     case 'listen':
       listen();

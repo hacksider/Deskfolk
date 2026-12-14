@@ -1,4 +1,4 @@
-# Deskfolk 2.0.0
+# Deskfolk 2.1.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -80,6 +80,7 @@ For direct assignments, choose **Assign task** and optionally select up to ten *
 Open **Reports** for team progress, discussions, open issues, next steps and a downloadable Markdown report. Reports are generated as assignments progress. There are no background conversations or scheduled model calls. The VP receives task updates and can summarize recent work when asked.
 
 - A risk lets work continue. **Address risk** records your decision.
+- A question for you pauses only that assignment. Open the banner above the floor or **Answer question** in the employee's chat. Type or dictate your answer, then select **Send and resume**. Your answer becomes part of the task discussion. If the VP asks during a consultation, the VP resumes first and advises the original employee. Independent workers can still ask you directly. No background model calls are made to generate questions.
 - A blocker pauses the affected task. **Respond and resume** passes your decision back to the employee. Failed requests offer **Retry**.
 - You can cancel waiting, queued, blocked or failed tasks. Cancelling a prerequisite pauses its dependents until you supply guidance. Complete or cancel pending assignments before removing a participant.
 

@@ -10,6 +10,7 @@
     },
     "lesson": { "type": ["string", "null"] },
     "reflection": { "type": ["string", "null"] },
+    "ownerQuestion": { "type": ["string", "null"] },
     "report": {
       "type": "string"
     },
@@ -60,5 +61,5 @@
       ]
     }
   },
-  "required": ["answer", "delegate", "lesson", "reflection", "report", "next", "issue", "consult"]
+  "required": ["answer", "delegate", "lesson", "reflection", "ownerQuestion", "report", "next", "issue", "consult"]
 }
