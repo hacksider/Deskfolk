@@ -1,4 +1,23 @@
 import { randomUUID } from 'node:crypto';
+import { fresh } from './news.js';
+
+const hobbies = [
+  ['street photography', 'I caught a reflection of the skyline in a puddle.', 'a photo walk'],
+  ['bread baking', 'My sourdough finally got those big airy pockets.', 'a fresh loaf'],
+  ['gardening', 'The basil on my balcony just sprouted.', 'a little herb garden'],
+  ['watercolors', 'I tried painting the sky with only three colors.', 'some sketching'],
+  ['cycling', 'I found a quiet loop along the river.', 'a ride at sunset'],
+  ['chess', 'I managed to win a game with only a pawn left.', 'a five-minute chess game'],
+  [
+    'guitar',
+    'I finally got through a whole song without looking at my fingers.',
+    'an acoustic jam',
+  ],
+  ['astronomy', 'I finally got a clear view of the Moon through my telescope.', 'some stargazing'],
+];
+const hobby = (p) => hobbies[p.look % hobbies.length];
+const newsTopic = 'Latest news and events';
+const hobbyTopic = 'Our hobbies';
 
 // Short local scenes keep the office lively without starting model jobs.
 const scenes = [
@@ -82,6 +101,7 @@ export const topics = [
   'An unexpected superpower',
   'A friendly desk rivalry',
   'Name the office band',
+  hobbyTopic,
 ];
 
 // Each row is a complete exchange so the reply always fits the opener.
@@ -190,12 +210,84 @@ function voice(person) {
 export class Lounge {
   constructor(office) {
     this.office = office;
+    this.news = [];
+    for (const p of office.state.people) this.introduce(p);
     this.entries = office.state.breaks ??= [];
     for (const item of this.entries)
       if (item.pending) {
         item.pending = false;
         item.error = 'The office restarted during this break.';
       }
+  }
+  introduce(p) {
+    p.hobby = hobby(p)[0];
+  }
+  get topics() {
+    return this.news.some((s) => fresh(s)) ? [newsTopic, ...topics] : topics;
+  }
+  chat(a, b, topic, source) {
+    const last = this.entries.findLast((e) => e.title === topic);
+    const choose = (options) => pick(options.filter((x) => last?.lines[2]?.message !== x));
+    const entry = this.create(a, b, topic, source);
+    if (topic === newsTopic) {
+      const current = this.news.filter((s) => fresh(s));
+      const unused = current.filter(
+        (s) => !this.entries.slice(-12).some((e) => e.story?.url === s.url),
+      );
+      const story = (entry.story = pick(unused.length ? unused : current));
+      this.line(entry, a, b, 'Did you see this from ' + story.source + '? “' + story.title + '”');
+      this.line(
+        entry,
+        b,
+        a,
+        story.source === 'NASA'
+          ? pick([
+              'I’d love to see the images that go with that.',
+              'I’m adding that to my space reading list.',
+            ])
+          : pick([
+              'I saw the headline. What’s the background?',
+              'I missed that. Do you have the full story?',
+            ]),
+      );
+      this.line(
+        entry,
+        a,
+        b,
+        choose([
+          'I saved the link. Let’s read it over coffee.',
+          'Here’s the original. I want to see what they’ve confirmed so far.',
+          'I’ll read the full story before drawing conclusions.',
+        ]),
+      );
+    } else {
+      const [interest, detail] = hobby(a);
+      this.line(
+        entry,
+        a,
+        b,
+        pick(['I spent Saturday on ', 'I finally made time for ']) + interest + '. ' + detail,
+      );
+      this.line(
+        entry,
+        b,
+        a,
+        interest === b.hobby
+          ? 'Wait, you’re into that too? Let’s compare notes!'
+          : 'That sounds fun. My ideal weekend involves ' + hobby(b)[2] + '.',
+      );
+      this.line(
+        entry,
+        a,
+        b,
+        choose([
+          'Let’s trade tips at lunch tomorrow.',
+          'I’m up for a weekend hobby swap.',
+          'We should start a little show-and-tell club.',
+        ]),
+      );
+    }
+    return entry;
   }
   idle() {
     return this.office.state.people.filter(
@@ -231,6 +323,9 @@ export class Lounge {
     const first = newcomer && idle.includes(newcomer) ? newcomer : idle[0];
     const second = idle.find((p) => p !== first);
     const [a, b] = local.length % 2 ? [second, first] : [first, second];
+    if (local.length % 3 === 1) return this.chat(a, b, hobbyTopic, 'local');
+    if (local.length % 3 === 2 && this.topics.includes(newsTopic))
+      return this.chat(a, b, newsTopic, 'local');
     const unused = scenes.filter(
       (scene) => !local.slice(-scenes.length + 1).some((b) => b.title === scene[0]),
     );
@@ -246,7 +341,13 @@ export class Lounge {
       b = this.office.person(to);
     if (a === b || !this.idle().includes(a) || !this.idle().includes(b))
       throw Error('Choose two different available teammates.');
-    if (!topics.includes(topic)) throw Error('Choose a coffee break topic.');
+    if (!this.topics.includes(topic))
+      throw Error('Choose a currently available coffee break topic.');
+    if (topic === hobbyTopic || topic === newsTopic) {
+      const entry = this.chat(a, b, topic, 'simulated');
+      this.office.save();
+      return entry.id;
+    }
     const previous = this.entries.findLast((b) => b.title === topic);
     const options = scripts[topics.indexOf(topic)].filter(
       ([, reply]) => !previous?.lines[1]?.message.endsWith(reply),

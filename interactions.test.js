@@ -4,6 +4,36 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { Office, newOffice } from './office.js';
 import { topics } from './lounge.js';
 import { interactions } from './public/interactions.js';
+import { parseFeed } from './news.js';
+
+test('only fresh public stories enter the lounge, with source attribution and no work calls', () => {
+  const { office, a, b, state } = setup(() => {
+    throw Error('No model call expected');
+  });
+  const feed = (time, url) =>
+    '<item><title><![CDATA[Launch day]]></title><pubDate>' +
+    new Date(time).toUTCString() +
+    '</pubDate><link>' +
+    url +
+    '</link></item>';
+  const url = 'https://www.nasa.gov/news/';
+  const stories = parseFeed(
+    feed(Date.now(), url) + feed(0, url) + feed(Date.now(), 'https://example.com/'),
+    'NASA',
+  );
+  assert.equal(stories.length, 1);
+  office.lounge.news = stories;
+  office.lounge.start(a.id, b.id, 'Latest news and events');
+  const chat = state.breaks.at(-1);
+  assert.equal(chat.story.url, url);
+  assert.match(chat.lines[0].message, /Launch day/);
+  assert.equal(state.jobs.length, 0);
+  assert.doesNotMatch(office.prompt({ type: 'chat', brief: 'Anything new?' }, a), /Launch day/);
+  office.lounge.news = [{ ...stories[0], published: 0 }];
+  assert.ok(!office.lounge.topics.includes('Latest news and events'));
+  office.lounge.start(a.id, b.id, 'Our hobbies');
+  assert.ok(state.breaks.at(-1).lines[0].message.includes(a.hobby));
+});
 
 function setup(ask) {
   const state = newOffice(),

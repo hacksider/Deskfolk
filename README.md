@@ -1,4 +1,4 @@
-# Deskfolk 2.6.0
+# Deskfolk 2.7.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -85,6 +85,10 @@ Open **Reports** for team progress, discussions, open issues, next steps and a d
 - A question for you pauses only that assignment. Open the banner above the floor or **Answer question** in the employee's chat. Type or dictate your answer, then select **Send and resume**. Your answer becomes part of the task discussion. If the VP asks during a consultation, the VP resumes first and advises the original employee. Independent workers can still ask you directly. No background model calls are made to generate questions.
 - A blocker pauses the affected task. **Respond and resume** passes your decision back to the employee. Failed requests offer **Retry**.
 - You can cancel waiting, queued, blocked or failed tasks. Cancelling a prerequisite pauses its dependents until you supply guidance. Complete or cancel pending assignments before removing a participant.
+
+## Free time
+
+Employees have individual hobbies and can talk about headlines during simulated breaks. Select **Interactions → Coffee break** to pick a topic. Every 30 minutes the server requests the public BBC World and NASA RSS feeds without including office data. A news scene links to its source and date. Stories older than 72 hours drop out of rotation. Offline, hobbies and other local scenes still work. Social conversations use no model tokens and stay out of work prompts.
 
 ## Git projects
 

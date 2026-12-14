@@ -202,6 +202,7 @@ export class Office {
     return p;
   }
   onboard(p, chief, job) {
+    this.lounge.introduce(p);
     this.state.nextLook++;
     this.state.people.push(p);
     p.messages.push(

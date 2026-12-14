@@ -251,6 +251,7 @@ function renderConversations(p) {
         return (
           stamp +
           `<article class="scene ${fun ? 'fun' : ''}">${title}${lines}
+      ${fun && group.story ? `<a target="_blank" rel="noopener noreferrer" href="${esc(group.story.url)}">${esc(group.story.source)} · ${date(group.story.published)}</a>` : ''}
       ${group.pending ? '<p class="busy">On a coffee break…</p>' : ''}
       ${group.error ? '<p>' + esc(group.error) + '</p>' : ''}</article>`
         );
@@ -594,6 +595,8 @@ function profile(id) {
     card(p) +
       '<div class="line"><b>' +
       esc(p.trait) +
+      ' · ' +
+      esc(p.hobby) +
       '</b><small>Hired by ' +
       esc(p.by) +
       '</small></div><div class="line"><b>' +

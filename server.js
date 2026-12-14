@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { Office, newOffice } from './office.js';
 import { ask, connected, model } from './codex.js';
-import { topics } from './lounge.js';
+import { headlines } from './news.js';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const port = Number(process.env.PORT || 4376);
@@ -153,7 +153,17 @@ const server = http.createServer(async (req, res) => {
   }
   res.setHeader('Content-Type', 'application/json');
   const send = (id) =>
-    res.end(JSON.stringify({ revision, online, version, model, topics, ...state, id }));
+    res.end(
+      JSON.stringify({
+        revision,
+        online,
+        version,
+        model,
+        topics: office.lounge.topics,
+        ...state,
+        id,
+      }),
+    );
   if (req.method === 'GET' && path === '/state') {
     if (req.headers['if-none-match'] === String(revision)) return res.writeHead(304).end();
     return send();
@@ -202,6 +212,13 @@ server.listen(port, '127.0.0.1', () => {
   office.lounge.automatic();
   save();
   refresh();
+  async function updateNews() {
+    const news = await headlines();
+    if (news.length) office.lounge.news = news;
+    revision++;
+  }
+  updateNews();
+  setInterval(updateNews, 30 * 60000).unref();
   setInterval(refresh, 60000).unref();
   console.log('Deskfolk ' + version + '  ' + origin + '  |  Keep this window open while working.');
   console.log('Local office data: ' + file);
