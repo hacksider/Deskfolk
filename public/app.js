@@ -1,4 +1,5 @@
 import { interactions } from '/interactions.js';
+import { periods, productivity, scopedTasks } from './productivity.js';
 import { marked } from '/marked.js';
 import purify from '/purify.js';
 import { avatar, drawRoom, spots } from './art.js';
@@ -295,7 +296,7 @@ function renderChat() {
           return (
             stamp +
             `<div class="message ${m.sender ? 'mine' : ''}"><div class="bubble rich">${m.sender ? esc(m.text) : rich(m.text)}</div>
-      ${action}<div class="meta">${m.sender && m.sender !== 'You' ? esc(m.sender) + ' · ' : ''}${time(m.time)}
+      ${action}${!m.hire && (m.result || m.error) && getJob(m.result || m.error)?.productivity ? button('productivity', 'View productivity', 'chart-column', m.result || m.error, 'link') : ''}<div class="meta">${m.sender && m.sender !== 'You' ? esc(m.sender) + ' · ' : ''}${time(m.time)}
       ${m.sender || m.error ? '' : `<button title="Read aloud" aria-label="Read aloud" data-action="speak" data-id="${i}">${icon('volume-2')}</button><button title="Copy message" aria-label="Copy message" data-action="copy" data-id="${i}">${icon('copy')}</button>`}</div></div>`
           );
         })
@@ -376,6 +377,7 @@ function render() {
     else if (drawer?.startsWith('job:')) jobDetails(drawer.slice(4));
     else if (drawer === 'team') teamList();
     else if (drawer === 'reports') reports();
+    else if (drawer === 'productivity') dashboard();
   }
 }
 function choose(id, view = 'chat') {
@@ -417,6 +419,14 @@ async function update(data) {
   state = fresh;
   render();
   const last = current()?.messages.findLast((m) => m.result === before?.id);
+  if (
+    before &&
+    before.agent === selected &&
+    getJob(before.id)?.productivity &&
+    !dialog.open &&
+    panel === 'chat'
+  )
+    openDashboard(before.id);
   if (
     before &&
     before.agent === selected &&
@@ -785,6 +795,102 @@ function activity(j) {
     ${['queued', 'waiting', 'blocked', 'failed'].includes(j.status) ? button('stopTask', 'Cancel task', 'circle-x', j.id, 'link') : ''}
   </section>`;
 }
+let period = 'week',
+  scope = 'office';
+function openDashboard(id) {
+  const job = id && getJob(id);
+  scope = job ? job.projectId || 'vp' : 'office';
+  period = job?.productivity || 'week';
+  dashboard();
+}
+function dashboard() {
+  const vp = chief();
+  if (scope === 'vp' && !vp) scope = 'office';
+  const tasks = scopedTasks(state, scope, vp?.id);
+  const data = productivity(state.people, tasks, period);
+  const { delivered, accepted, revisions, rate, awaiting, blocked, inProgress, bins, team } = data;
+  const max = Math.max(1, ...bins.flatMap((b) => [b.delivered, b.accepted]));
+  const dayLabel = (d) =>
+    new Date(d * 86400000).toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    });
+  const plot = bins
+    .map((b) => {
+      const label = dayLabel(b.start) + (b.end !== b.start ? ' – ' + dayLabel(b.end) : '');
+      const desc = label + ' · ' + b.delivered + ' delivered · ' + b.accepted + ' accepted';
+      return `<div role="img" aria-label="${esc(desc)}" title="${esc(desc)}" class="day-bar">
+        <div class="bars">${['delivered', 'accepted'].map((key) => `<span class="${key}" style="height:${(100 * b[key]) / max}%"><b>${b[key] || ''}</b></span>`).join('')}</div>
+        <small>${esc(label)}</small></div>`;
+    })
+    .join('');
+  const note = blocked
+    ? 'I’d start with the blocked or failed tasks. Open Reports to see what needs a decision.'
+    : awaiting
+      ? 'You have work ready to review. Accepting a delivery can release the next assignment.'
+      : inProgress
+        ? 'Work is in the queue or underway. I’ll count each delivery when it arrives.'
+        : !tasks.length
+          ? 'Assign a task to start tracking deliveries. Chats and coffee breaks stay out of these numbers.'
+          : !delivered && !accepted && !revisions
+            ? 'There’s no activity in this period. Try a longer range.'
+            : 'All caught up. No assignments are waiting for action.';
+  const choices = [
+    ['office', 'Entire office'],
+    ...(vp ? [['vp', first(vp) + '’s accessible work']] : []),
+    ...projects().map((p) => [p.id, p.name]),
+  ];
+  if (!choices.some(([v]) => v === scope)) choices.push([scope, 'Archived project']);
+  const content = `<section class="analytics">
+    <div class="chart-tools">
+    <div role="group" aria-label="Chart period">${Object.entries(periods)
+      .map(
+        ([value, title]) =>
+          `<button data-action="period" data-id="${value}" aria-pressed="${value === period}">${title}</button>`,
+      )
+      .join('')}</div>
+    <select aria-label="Chart scope" id="chartScope">${choices.map(([v, title]) => `<option value="${esc(v)}" ${v === scope ? 'selected' : ''}>${esc(title)}</option>`).join('')}</select></div>
+    <div class="metrics">${[
+      [delivered, 'Delivered'],
+      [accepted, 'Accepted'],
+      [revisions, 'Revisions'],
+      [rate === null ? '—' : rate + '%', 'Approval rate'],
+    ]
+      .map(([n, label]) => `<div><small>${label}</small><strong>${n}</strong></div>`)
+      .join('')}</div>
+    <div class="graph">
+      <div class="legend"><h3>Task activity</h3><span class="delivered"></span>Delivered<span class="accepted"></span>Accepted</div>
+      <div class="plot">${plot}${!delivered && !accepted ? '<strong>No deliveries or approvals yet</strong>' : ''}</div>
+    </div>
+    <div class="insight">${vp ? face(vp) : icon('chart-column')}<div><b>${esc(vp?.name || 'Office update')}</b><p>${esc(note)}</p></div></div>
+    <div class="now"><b>Right now</b><span>${inProgress} in progress</span><span>${awaiting} for review</span><span>${blocked} blocked or failed</span></div>
+    ${
+      team.length
+        ? `<table><thead><tr><th>Team member</th><th>Delivered</th><th>Accepted</th><th>Revisions</th></tr></thead><tbody>
+      ${team.map((r) => `<tr><th scope="row"><div>${face(person(r.id))}${esc(r.name)}${r.former ? ' (former)' : ''}</div></th><td>${r.delivered}</td><td>${r.accepted}</td><td>${r.revisions}</td></tr>`).join('')}
+    </tbody></table>`
+        : ''
+    }
+    <small>Each submitted version counts once on delivery. Approvals and revision requests count on the decision date. Approval rate is the share of decisions accepted.</small>
+    <div class="row">${button('reports', 'Team reports', 'notebook-text', '', 'outline')}${button('tasks', 'View tasks', 'clipboard-list', '', 'primary')}</div>
+  </section>`;
+  const previous = dialog.open && drawer === 'productivity' && $('.analytics');
+  if (previous) {
+    const offset = dialog.scrollTop;
+    const target = document.activeElement;
+    previous.outerHTML = content;
+    faces();
+    if (target.id === 'chartScope') $('#chartScope').focus({ preventScroll: true });
+    if (target.dataset.action === 'period')
+      $('.chart-tools [aria-pressed=true]').focus({ preventScroll: true });
+    dialog.scrollTop = offset;
+  } else show('Team productivity', content, 'productivity');
+  $('#chartScope').onchange = (e) => {
+    scope = e.target.value;
+    dashboard();
+  };
+}
 function reports() {
   const jobs = taskJobs();
   const issues = jobs.flatMap((j) => openIssues(j));
@@ -1138,6 +1244,13 @@ async function act(action, id) {
     case 'reports':
       reports();
       break;
+    case 'productivity':
+      openDashboard(id);
+      break;
+    case 'period':
+      period = id;
+      dashboard();
+      break;
     case 'resolve':
       respond(id);
       break;
@@ -1267,6 +1380,7 @@ for (const [id, name] of Object.entries({
 }))
   $('#' + id).innerHTML = icon(name);
 $('#hire').innerHTML = icon('plus') + 'Hire agent';
+$('#productivity').innerHTML = icon('chart-column') + '<span>Productivity</span>';
 avatar($('.owner'), 4);
 new ResizeObserver(() =>
   document.documentElement.style.setProperty('--height', $('#workspace').offsetHeight + 'px'),

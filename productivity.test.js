@@ -1,0 +1,117 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setImmediate } from 'node:timers/promises';
+import { productivity, scopedTasks, briefing } from './public/productivity.js';
+import { newOffice, Office } from './office.js';
+
+const at = (date) => new Date(2026, 11, date, 12).getTime();
+const people = [
+  { id: 'a', name: 'Ana' },
+  { id: 'b', name: 'Bo', fired: at(13) },
+];
+const task = (status, day = 14, extra = {}) => ({
+  type: 'task',
+  agent: 'a',
+  status,
+  time: at(day),
+  ...extra,
+});
+
+test('delivery and decision dates are independent and each version counts once', () => {
+  const jobs = [
+    task('accepted', 1, { completed: at(2), decided: at(14) }),
+    task('revision', 8, { completed: at(8), decided: at(9), agent: 'b' }),
+    task('delivered', 12, { completed: at(14) }),
+    task('cancelled'),
+    task('working'),
+    task('blocked'),
+    task('waiting'),
+    task('failed'),
+    task('queued'),
+    { type: 'chat', status: 'done' },
+    { type: 'review', status: 'done' },
+  ];
+  const tasks = scopedTasks({ jobs });
+  assert.equal(tasks.length, 9);
+  const week = productivity(people, tasks, 'week', at(14));
+  assert.equal(week.bins.length, 7);
+  assert.equal(week.delivered, 2);
+  assert.equal(week.accepted, 1);
+  assert.equal(week.revisions, 1);
+  assert.equal(week.rate, 50);
+  assert.equal(week.awaiting, 1);
+  assert.equal(week.blocked, 2);
+  assert.equal(week.inProgress, 3);
+  assert.equal(week.team[1].former, true);
+  assert.equal(week.team[1].delivered, 1);
+  assert.equal(week.bins[0].delivered, 1);
+  assert.equal(week.bins.at(-1).accepted, 1);
+  assert.equal(productivity(people, tasks, 'today', at(14)).rate, 100);
+  for (const period of ['month', 'all']) {
+    const report = productivity(people, tasks, period, at(14));
+    assert.equal(report.delivered, 3);
+    assert.equal(
+      report.bins.reduce((n, b) => n + b.delivered, 0),
+      3,
+    );
+  }
+});
+
+test('no decisions have no approval rate, even with outstanding older work', () => {
+  const today = productivity(people, [task('delivered', 1)], 'today', at(14));
+  assert.equal(today.rate, null);
+  assert.equal(today.delivered, 0);
+  assert.equal(today.awaiting, 1);
+  assert.equal(today.team.length, 1);
+  assert.equal(productivity([], [], 'all', at(14)).bins.length, 1);
+});
+
+test('VP receives only numeric summaries of authorized work and respects selected project', () => {
+  const state = {
+    people,
+    projects: [
+      { id: 'ok', grants: { a: 'read' } },
+      { id: 'restricted', grants: {} },
+    ],
+    jobs: [
+      task('accepted', 14, { time: 1 }),
+      task('accepted', 14, { time: 1, projectId: 'ok', brief: 'source text' }),
+      task('revision', 14, { time: 1, projectId: 'restricted' }),
+    ],
+  };
+  assert.equal(scopedTasks(state).length, 3);
+  assert.equal(briefing(state, {}, 'a').all.delivered, 2);
+  assert.equal(briefing(state, { projectId: 'ok' }, 'a').all.delivered, 1);
+  assert.doesNotMatch(JSON.stringify(briefing(state, {}, 'a')), /source text/);
+  delete state.projects[0].grants.a;
+  assert.equal(briefing(state, {}, 'a').all.delivered, 1);
+});
+
+test('repeated VP requests produce individual chart links and an offline fallback', async () => {
+  const state = newOffice();
+  const [vp, bsa] = state.people;
+  let online = true;
+  const office = new Office(
+    state,
+    () => {},
+    async (prompt) => {
+      if (!online) throw Error('offline');
+      return { answer: 'Summary', productivity: 'month' };
+    },
+  );
+  for (let i = 0; i < 2; i++) {
+    const job = office.start(vp.id, 'chat', 'How much did we deliver?');
+    await setImmediate();
+    assert.equal(job.productivity, 'month');
+    assert.equal(vp.messages.at(-1).result, job.id);
+  }
+  const other = office.start(bsa.id, 'chat', 'Team stats');
+  await setImmediate();
+  assert.equal(other.productivity, undefined);
+  online = false;
+  const offline = office.start(vp.id, 'chat', 'Mara, show me our productivity chart today');
+  await setImmediate();
+  assert.equal(offline.productivity, 'today');
+  assert.equal(offline.status, 'failed');
+  assert.equal(state.jobs.length, 4);
+});

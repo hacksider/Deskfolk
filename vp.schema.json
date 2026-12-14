@@ -5,6 +5,10 @@
     "answer": {
       "type": "string"
     },
+    "productivity": {
+      "type": "string",
+      "enum": ["none", "today", "week", "month", "all"]
+    },
     "recommendation": {
       "anyOf": [
         {
@@ -69,5 +73,5 @@
       }
     }
   },
-  "required": ["answer", "recommendation", "plan", "hires"]
+  "required": ["answer", "recommendation", "plan", "hires", "productivity"]
 }

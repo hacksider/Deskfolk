@@ -1,4 +1,4 @@
-# Deskfolk 1.4.0
+# Deskfolk 1.5.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -19,6 +19,14 @@ From a terminal, run `npm ci` and `npm start`. Run `npm test` to exercise the wo
 - Use **Assign task** for tracked work. Open **Tasks** to download the delivered Markdown, accept it, or request a revision. A revision creates a follow-up assignment. Chat alone creates a task only when the VP delegates.
 - **Reviews** lets the VP evaluate another employee using up to five deliveries and your feedback. The VP initiates a review after a revision request or three accepted tasks since the last review. Reviews provide advice. Only you can fire an agent.
 - Use **Team** to open a profile, evaluate or fire an agent. A replacement VP or analyst becomes available under **Hire agent** if the role is vacant. More than four agents occupy additional floors.
+
+## Productivity
+
+Click **Productivity** next to **Hire agent** for the entire office, even when Mara is busy or ChatGPT is offline. The button uses local records and consumes no model requests. Switch between today, the last 7 or 30 calendar days and all time. The chart groups longer periods into date ranges and the table shows each employee’s contributions.
+
+Ask Mara in chat or by dictation, “How productive were we this week? Show me our stats.” Her answer includes a link to the live chart. It opens automatically when her chat is still in view. Mara sees general tasks and the Git projects she can access. Select a project in her chat to narrow the report. The owner’s button can show any project.
+
+Each delivered version counts once. Acceptances and revision requests count when you make the decision. Approval rate divides acceptances by all decisions, with a dash until the first decision. Current workload includes older tasks still open. Chats, reviews and coffee breaks do not count as deliveries. Counts measure output volume, without weighting task size or difficulty.
 
 ## Interaction history
 
