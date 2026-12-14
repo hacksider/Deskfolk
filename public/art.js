@@ -1,3 +1,4 @@
+import { plans } from './floors.js';
 // Original sprites and room tiles. All drawing happens on an integer pixel grid.
 const ink = '#382741',
   wood = '#955047',
@@ -313,19 +314,32 @@ function wall(theme) {
     plant(246 + i * 3, 36 - i * 4, 0.54);
   }
 }
-function floor() {
-  r(0, 85, 400, 160, '#c28262');
-  for (let y = 86; y < 244; y += 12) {
-    for (let x = -rand(54); x < 400; x += 54) {
+function floor(style) {
+  r(0, 85, 560, 265, '#c28262');
+  for (let y = 86; y < 350; y += 12) {
+    for (let x = -rand(54); x < 560; x += 54) {
       r(x, y, 53, 11, ['#f1b775', '#efac70', '#f7bb7c', '#ecac75', '#ffca88'][rand(5)]);
       r(x, y, 53, 1, '#ffda98');
       for (let k = 0; k < 6; k++)
         r(x + rand(40), y + 2 + rand(8), rand(14), 1, k % 2 ? '#cf855344' : '#fffab34d');
     }
   }
-  r(0, 85, 400, 7, '#9c525635');
+  if (style === 3 || style === 2)
+    for (let y = 86; y < 350; y += 25)
+      for (let x = 0; x < 560; x += 25) {
+        r(x, y, 25, 25, style === 3 ? '#7083aa' : '#976451');
+        r(
+          x,
+          y,
+          24,
+          24,
+          style === 3 ? ['#a6bcd5', '#b3c7dd'][rand(2)] : ['#f1c297', '#ebac89'][rand(2)],
+        );
+        r(x + 1, y, 22, 1, '#ffffff48');
+      }
+  r(0, 85, 560, 7, '#9c525635');
   for (let i = 0; i < 120; i++)
-    for (let x of [27, 268])
+    for (let x of [107, 348])
       for (let j = 0; j < 3; j++) {
         r(
           x + 34 * j - Math.floor(i / 2),
@@ -474,53 +488,113 @@ function desk(x, y, p, selected, frame) {
     }
   });
 }
+function backdrop(style, theme) {
+  r(0, 0, 560, 86, theme[0]);
+  at(80, 0, () => wall(theme));
+  for (const x of [0, 480]) {
+    box(x, 0, 80, 86, theme[1], theme[3], 2);
+    for (let i = 6; i < 80; i += 10) r(x + i, 0, 2, 85, theme[2]);
+  }
+  floor(style);
+  for (const x of [16, 496]) {
+    if (style === 0) {
+      cabinet(x, 13);
+      cabinet(x, 57);
+      books(x + 27, 54, 4);
+    } else if (style === 1) {
+      for (const y of [31, 60, 89]) {
+        shelf(x - 6, y, 60);
+        for (const dx of [1, 22, 40]) plant(x + dx, y, 0.78, dx === 22);
+      }
+      plant(x + 17, 147, 1.7, true);
+    } else if (style === 2) {
+      box(x - 7, 12, 64, 55, '#fff3d1', ink, 2);
+      for (let i = 0; i < 9; i++) {
+        const a = x + (i % 3) * 17,
+          b = 19 + Math.floor(i / 3) * 14;
+        r(a, b, 13, 11, spines[rand(5)]);
+        r(a + 2, b + 2, 8, 1, '#5731537f');
+        r(a + 2, b + 5, 5, 1, '#5731537f');
+      }
+      shelf(x - 7, 68, 64);
+      plant(x + 25, 114, 1.25);
+    } else {
+      box(x - 3, 5, 54, 96, '#474968', ink, 2);
+      for (let i = 0; i < 7; i++) {
+        box(x, 9 + i * 12, 48, 11, '#676887');
+        for (let d = 4; d < 30; d += 4) r(x + d, 12 + i * 12, 2, 5, '#36354d');
+        r(x + 38, 13 + i * 12, 5, 3, i % 3 ? '#75ffe0' : '#ffc76d');
+      }
+    }
+  }
+  if (style !== 2) at(80, 0, cooler);
+  else {
+    shelf(213, 64, 128);
+    books(247, 64, 11);
+  }
+  if (style === 1) for (let x = 96; x < 490; x += 42) plant(x, 77, 0.72, x % 3 === 0);
+  for (const x of [17, 542]) {
+    plant(x, 194, 1.3, style === 1);
+    plant(x, 318, 1.6, true);
+  }
+}
+function commonSpace(style, theme, frame) {
+  at(20, 66, () => couch(theme));
+  if (frame % 24 < 17)
+    for (let j = 0; j < 2; j++) {
+      const y = 245 - j * 8 - (frame % 6),
+        x = 81 + j * 6;
+      r(x, y, 5, 1, ink);
+      r(x, y + 4, 5, 1, ink);
+      for (let k = 0; k < 3; k++) r(x + 3 - k, y + k + 1, 1, 1, ink);
+    }
+  round(274, 245, 196, 63, '#65354855', 8);
+  round(277, 242, 190, 63, theme[3], 8);
+  round(281, 246, 182, 55, theme[2], 6);
+  for (const x of [310, 372, 430]) {
+    round(x - 16, 223, 32, 36, ink, 5);
+    round(x - 14, 225, 28, 31, theme[4], 4);
+    r(x - 10, 228, 20, 2, theme[2]);
+    box(x, 260, 6, 22, wood);
+  }
+  round(289, 242, 165, 38, ink, 6);
+  round(291, 244, 161, 34, wood, 5);
+  round(291, 244, 161, 29, light, 5);
+  r(297, 245, 147, 2, '#fff2bf');
+  for (const x of [309, 402]) {
+    box(x, 249, 24, 18, '#fff8e0', wood);
+    for (let i = 0; i < 3; i++)
+      r(x + 4, 253 + i * 4, rand(10) + 5, 2, style === 2 ? spines[i] : '#9da7c0');
+  }
+  if (style === 1) plant(368, 262, 1.3, true);
+  else if (style === 3) {
+    box(349, 236, 39, 25, '#3d4965');
+    r(345, 261, 47, 3, ink);
+    for (let i = 0; i < 5; i++) r(352, 239 + 4 * i, rand(20) + 8, 2, '#9df5de');
+  } else books(357, 261, 6);
+  mug(435, 260, theme[4]);
+  plant(480, 307, 1.1, true);
+}
 let room, roomTheme;
-export const spots = [
-  [111, 143],
-  [285, 143],
-  [285, 222],
-  [111, 222],
-];
-export function drawRoom(canvas, people, selected, frame, level = 1) {
-  const theme = themes[(level - 1) % themes.length];
-  if (roomTheme !== theme) {
-    roomTheme = theme;
-    seed = 17;
+export function drawRoom(canvas, people, selected, frame, level = 1, style = 0) {
+  const theme = themes[(style + Math.floor((level - 1) / 4)) % themes.length];
+  const key = style + '-' + level;
+  if (roomTheme !== key) {
+    roomTheme = key;
+    seed = 17 + level;
     room = document.createElement('canvas');
-    room.width = 400;
-    room.height = 244;
+    room.width = 560;
+    room.height = 350;
     g = room.getContext('2d');
-    wall(theme);
-    floor();
-    cabinet(2, 46);
-    cabinet(350, 46);
-    plant(29, 48, 0.84, true);
-    books(355, 44, 4);
-    plant(386, 44, 0.88);
-    plant(103, 59, 0.72, true);
-    plant(321, 59, 0.71, true);
-    cooler();
-    plant(223, 98, 1.14);
-    plant(24, 144, 1.54);
-    plant(374, 145, 1.54, true);
+    backdrop(style, theme);
   }
   g = canvas.getContext('2d');
   g.imageSmoothingEnabled = false;
   g.drawImage(room, 0, 0);
   seed = 97;
-  if (people.length < 4) couch(theme);
-  for (let i = 0; i < Math.min(4, Math.max(people.length + 1, 3)); i++) {
-    desk(...spots[i], people[i], people[i]?.id === selected, frame);
-  }
-  plant(387, 241, 1.7);
-  plant(14, 250, 1.48, true);
-  if (people.length < 4 && frame % 24 < 17) {
-    for (let j = 0; j < 2; j++) {
-      const y = 179 - j * 8 - ((frame % 24) % 6),
-        x = 60 + j * 6;
-      r(x, y, 5, 1, ink);
-      r(x, y + 4, 5, 1, ink);
-      for (let k = 0; k < 3; k++) r(x + 3 - k, y + k + 1, 1, 1, ink);
-    }
-  }
+  if (people.length < 3) commonSpace(style, theme, frame);
+  const count = people.length < 3 ? 3 : 6;
+  for (let i = 0; i < count; i++)
+    desk(...plans[style].desks[i], people[i], people[i]?.id === selected, frame);
+  if (people.length >= 3 && people.length < 5) plant(55, 280, 1.2, true);
 }

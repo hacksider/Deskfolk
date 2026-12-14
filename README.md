@@ -1,4 +1,4 @@
-# Deskfolk 2.4.0
+# Deskfolk 2.5.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -29,7 +29,7 @@ From a terminal, run `npm ci` and `npm start`. Run `npm test` to exercise the wo
 
 ## Team floors
 
-Each team has a floor and gets an extra room for every four desks it fills. Click the floor label or **Team** to browse the directory. The arrows switch rooms. Existing employees and manual hires start grouped by role. Team names and placements are saved locally. Floor numbers and desk order follow the active roster.
+Each team has a floor and gets an extra room for every six desks it fills. Choose **Change layout** next to the floor arrows to switch between Library, Garden, Studio and Lab, or delegate the arrangement to someone on that team or the VP. The local simulation uses their personality and work style. Click the floor label or **Team** to browse the directory. The arrows switch rooms. Existing employees and manual hires start grouped by role. Team names and placements are saved locally. Floor numbers and desk order follow the active roster.
 
 Use **Team → Organize floors** or ask Mara in chat to move people or create new teams. For example, “Move Theo to Business Analysis and put the new designer in Product.” Mara can also hire an office coordinator or give a colleague a one-time seating assignment. The organizer gets a roster and seating brief. Moves apply on delivery and appear in the task report. Request a revision for changes. If the roster changes mid-plan, retry with the current team. Floor assignments never change Git permissions.
 

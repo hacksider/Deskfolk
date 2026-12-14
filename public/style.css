@@ -261,7 +261,7 @@ h3 {
 #stage {
   width: 100%;
   position: relative;
-  aspect-ratio: 400/244;
+  aspect-ratio: 560/350;
 }
 #scene,
 #labels {
@@ -404,7 +404,7 @@ h3 {
   margin: 0;
 }
 #floor:fullscreen #stage {
-  max-width: 164vh;
+  max-width: 160vh;
 }
 .section-title {
   margin-bottom: 14px;

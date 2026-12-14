@@ -2,7 +2,30 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as settle } from 'node:timers/promises';
 import { Office, newOffice } from './office.js';
-import { rooms } from './public/floors.js';
+import { rooms, planFor, plans } from './public/floors.js';
+
+test('room plans keep all six desks in bounds and delegated arrangements persist locally', () => {
+  const state = newOffice(),
+    [vp, analyst] = state.people;
+  const office = new Office(state, () => {}, null);
+  for (const { desks } of plans) {
+    assert.equal(desks.length, 6);
+    for (const [x, y] of desks) {
+      assert.ok(x >= 57 && x <= 503 && y >= 100 && y <= 310);
+      assert.equal(
+        desks.filter(([a, b]) => Math.abs(a - x) < 115 && Math.abs(b - y) < 88).length,
+        1,
+      );
+    }
+  }
+  assert.throws(() => office.arrange(vp.team, null, analyst.id));
+  office.arrange(analyst.team, 3);
+  office.arrange(analyst.team, null, analyst.id);
+  const saved = structuredClone(state);
+  assert.notEqual(planFor(saved, rooms(saved.people)[1]), 3);
+  assert.equal(saved.layouts[0].by, analyst.id);
+  assert.equal(saved.jobs.length, 0);
+});
 
 const coordinator = {
   name: 'Jo',
@@ -16,14 +39,14 @@ test('existing offices migrate by role, group teammates and add overflow rooms',
   const state = newOffice();
   state.people.forEach((p) => delete p.team);
   const office = new Office(state, () => {}, null);
-  for (let i = 1; i <= 5; i++)
+  for (let i = 1; i <= 7; i++)
     office.hire({ ...coordinator, role: 'Software Engineer', name: 'Dev ' + i });
   assert.deepEqual(
     rooms(state.people).map((r) => [r.floor, r.title, r.people.length]),
     [
       [1, 'Leadership', 1],
       [2, 'Product', 1],
-      [3, 'Engineering · Room 1', 4],
+      [3, 'Engineering · Room 1', 6],
       [3, 'Engineering · Room 2', 1],
     ],
   );

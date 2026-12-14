@@ -2,7 +2,7 @@ import { TaskBoard, worker, pending } from './coordination.js';
 import { Projects } from './projects.js';
 import { Lounge } from './lounge.js';
 import { briefing, periods } from './public/productivity.js';
-import { defaultTeam } from './public/floors.js';
+import { defaultTeam, plans, planFor, rooms } from './public/floors.js';
 import { experience, tips } from './learning.js';
 import { randomUUID } from 'node:crypto';
 import { dispatchReviews } from './deliveries.js';
@@ -233,6 +233,36 @@ export class Office {
         ),
       );
     this.lounge.automatic(p);
+  }
+  arrange(team, plan, agent) {
+    const room = rooms(this.state.people).find((r) => r.name === team);
+    check(room, 'Select an active team.');
+    const by = agent && this.person(agent);
+    if (by) {
+      check(by.team === team || by.kind === 'vp', 'Choose a teammate or the VP.');
+      const choices = plans.map((_, i) => i).filter((i) => i !== planFor(this.state, room));
+      const preference = [...(by.trait + by.method)].reduce(
+        (sum, c) => sum + c.codePointAt(0),
+        by.look,
+      );
+      plan = choices[preference % choices.length];
+    }
+    check(Number.isInteger(plan) && plans[plan], 'Choose a floor layout.');
+    this.state.layouts = (this.state.layouts || []).filter((x) => x.team !== team);
+    this.state.layouts.push({ team, plan, by: by?.id, time: Date.now() });
+    if (by)
+      by.messages.push(
+        greeting(
+          'I rearranged the ' +
+            team +
+            ' floor. I picked the ' +
+            plans[plan].name +
+            ' layout. ' +
+            plans[plan].description,
+          { update: true },
+        ),
+      );
+    this.save();
   }
   roster() {
     return active(this.state).map(({ id, name, role, team }) => ({ id, name, role, team }));
@@ -540,7 +570,7 @@ export class Office {
       instructions.push(
         'When delegating, relatedAcceptances counts accepted tasks with similar wording in this scope. Consider it alongside skills and workload. It is not a rating. Give new colleagues opportunities too.',
         'Maintain a sustainable workload. Delegate execution to qualified teammates first, taking their pendingTasks into account. Keep at most one step for yourself for executive decisions or if the owner asks. Prefer people off break. During your break delegate all new execution and avoid assigning yourself tasks. Tasks and consultation requests to a resting VP wait until they return.',
-        'Manage team floors. Each named team has a separate floor, divided into rooms of four automatically. When hiring, seat each new person via placements [{id:"new:1",team:"Engineering"}]. Reuse team names where appropriate. For owner requests to organize or move staff, use placements with exact employee IDs and team names up to 32 characters. Leave unrelated employees in place. Otherwise placements [].',
+        'Manage team floors. Each named team has a separate floor, divided into rooms of six automatically. When hiring, seat each new person via placements [{id:"new:1",team:"Engineering"}]. Reuse team names where appropriate. For owner requests to organize or move staff, use placements with exact employee IDs and team names up to 32 characters. Leave unrelated employees in place. Otherwise placements [].',
         project || job.advice
           ? 'Set organizer to null. Do not delegate office management.'
           : 'For complex seating or when asked to delegate it, use organizer {id,brief} instead of doing it yourself. Choose a teammate or hire an office coordinator if needed and use their new:1 reference. The app assigns this as a real task and applies their seating decisions. No duplicate seating steps in plan. Include only seating instructions, no private details. Otherwise organizer null.',

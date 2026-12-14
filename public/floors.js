@@ -1,4 +1,58 @@
-// A team has one named floor, subdivided into rooms of four desks.
+// Desk coordinates are shared by the room renderer and its clickable labels.
+export const plans = [
+  {
+    name: 'Library',
+    description: 'A quiet reading corner, bookcases and spaced desks.',
+    desks: [
+      [132, 161],
+      [279, 161],
+      [430, 161],
+      [430, 279],
+      [279, 279],
+      [132, 279],
+    ],
+  },
+  {
+    name: 'Garden',
+    description: 'A sunny plant wall, staggered desks and a green lounge.',
+    desks: [
+      [292, 180],
+      [442, 153],
+      [129, 153],
+      [436, 272],
+      [284, 294],
+      [120, 272],
+    ],
+  },
+  {
+    name: 'Studio',
+    description: 'Paired workstations, a planning wall and a workshop table.',
+    desks: [
+      [205, 156],
+      [327, 156],
+      [467, 177],
+      [396, 290],
+      [243, 273],
+      [103, 273],
+    ],
+  },
+  {
+    name: 'Lab',
+    description: 'A wall of equipment, cool blue tiles and two work pods.',
+    desks: [
+      [375, 158],
+      [252, 158],
+      [116, 158],
+      [475, 277],
+      [352, 277],
+      [168, 277],
+    ],
+  },
+];
+export function planFor(state, room) {
+  const saved = state.layouts?.find((x) => x.team === room?.name);
+  return saved?.plan ?? ((room?.floor || 1) - 1) % plans.length;
+}
 export function defaultTeam(p) {
   if (p.kind === 'vp') return 'Leadership';
   if (p.kind === 'bsa') return 'Product';
@@ -22,14 +76,14 @@ export function rooms(people) {
     teams.get(name).push(p);
   }
   return [...teams].flatMap(([name, members], index) => {
-    const count = Math.ceil(members.length / 4);
+    const count = Math.ceil(members.length / 6);
     return Array.from({ length: count }, (_, i) => ({
       name,
       floor: index + 1,
       number: i + 1,
       count,
       title: name + (count > 1 ? ' · Room ' + (i + 1) : ''),
-      people: members.slice(i * 4, i * 4 + 4),
+      people: members.slice(i * 6, i * 6 + 6),
     }));
   });
 }

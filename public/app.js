@@ -1,10 +1,10 @@
 import { interactions } from '/interactions.js';
 import { contributions, tips } from '/learning.js';
-import { rooms } from './floors.js';
+import { rooms, plans, planFor } from './floors.js';
 import { periods, productivity, scopedTasks } from './productivity.js';
 import { marked } from '/marked.js';
 import purify from '/purify.js';
-import { avatar, drawRoom, spots } from './art.js';
+import { avatar, drawRoom } from './art.js';
 
 const $ = (s) => document.querySelector(s);
 const dialog = $('dialog'),
@@ -145,7 +145,15 @@ function roomPeople() {
   return (layout[page]?.people || []).map((p) => ({ ...p, working: !!working(p) }));
 }
 function paint() {
-  if (state) drawRoom($('#scene'), roomPeople(), selected, frame++, layout[page]?.floor);
+  if (state)
+    drawRoom(
+      $('#scene'),
+      roomPeople(),
+      selected,
+      frame++,
+      layout[page]?.floor,
+      planFor(state, layout[page]),
+    );
 }
 function renderRoom() {
   const people = roomPeople(),
@@ -157,20 +165,23 @@ function renderRoom() {
   $('#floors').innerHTML = room
     ? arrow('prev', 'Previous room', 'chevron-left') +
       `<button data-action="team" class="room-label" title="Browse team floors">${icon('layers')}<span>Floor ${room.floor} · ${esc(room.title)}</span>${icon('chevrons-up-down')}</button>` +
-      arrow('next', 'Next room', 'chevron-right')
+      arrow('next', 'Next room', 'chevron-right') +
+      '<button class="square" title="Change layout" aria-label="Change layout" data-action="layout">' +
+      icon('panels-top-left') +
+      '</button>'
     : '';
   $('#scene').setAttribute(
     'aria-label',
     room ? 'Pixel art office · ' + room.title : 'Pixel art office',
   );
-  $('#labels').innerHTML = spots
+  $('#labels').innerHTML = plans[planFor(state, room)].desks
     .map(([x, y], i) => {
       const p = people[i];
       if (!p && i !== Math.max(people.length, 2)) return '';
       const recent = state.breaks?.at(-1);
       const social =
         p && recent?.pair.includes(p.id) && (recent.pending || Date.now() - recent.time < 12000);
-      return `<button class="${p ? (p.id === selected ? 'chosen' : '') : 'vacant'}" data-action="${p ? 'select' : 'hire'}" data-id="${p?.id || ''}" style="left:${(x - 14) / 4}%;top:${(y - (p ? 64 : 22)) / 2.44}%">${p ? dot(p.working || onBreak(p)) + esc(first(p).slice(0, 15)) : icon('plus') + 'Hire'}${social || onBreak(p) ? '<span aria-hidden="true" class="coffee-icon">' + icon('coffee') + '</span>' : ''}</button>`;
+      return `<button class="${p ? (p.id === selected ? 'chosen' : '') : 'vacant'}" data-action="${p ? 'select' : 'hire'}" data-id="${p?.id || ''}" style="left:${(x - 14) / 5.6}%;top:${(y - (p ? 64 : 22)) / 3.5}%">${p ? dot(p.working || onBreak(p)) + esc(first(p).slice(0, 12)) : icon('plus') + 'Hire'}${social || onBreak(p) ? '<span aria-hidden="true" class="coffee-icon">' + icon('coffee') + '</span>' : ''}</button>`;
     })
     .join('');
   paint();
@@ -480,6 +491,34 @@ function currentSafe() {
   const p = state && current();
   return p && working(p);
 }
+function changeLayout() {
+  const room = layout[page],
+    current = planFor(state, room),
+    by = state.layouts?.find((x) => x.team === room.name)?.by;
+  show(
+    'Arrange ' + room.name,
+    '<p class="sub">Current layout · ' +
+      plans[current].name +
+      (by ? ' · Chosen by ' + esc(label(by)) : '') +
+      '</p>' +
+      plans
+        .map(
+          (plan, i) =>
+            `<button class="report-card" data-action="applyLayout" data-id="${i}"><span><b>${plan.name}</b><small>${plan.description}</small></span>${icon(i === current ? 'check' : 'chevron-right')}</button>`,
+        )
+        .join('') +
+      '<form id="rearrange"><label>Let a teammate choose<select name="who">' +
+      live()
+        .filter((p) => p.team === room.name || p.kind === 'vp')
+        .map((p) => `<option value="${p.id}">${esc(p.name)}</option>`)
+        .join('') +
+      '</select></label><p class="sub">Simulated locally using their personality and work style. Changes apply to the whole floor.</p><button class="primary">Let them rearrange</button></form>',
+  );
+  $('#rearrange').onsubmit = submit(async (d) => {
+    await update({ action: 'arrange', team: room.name, agent: d.who });
+    dialog.close();
+  });
+}
 function teamList() {
   show(
     'Team floors',
@@ -511,7 +550,7 @@ function organize() {
   show(
     'Organize team floors',
     `<form id="seating">
-    <p class="sub">${esc(first(vp))} can move people between teams or delegate the layout. Each team has a floor with up to four desks per room. Git permissions stay the same.</p>
+    <p class="sub">${esc(first(vp))} can move people between teams or delegate the layout. Each team has a floor with up to six desks per room. Git permissions stay the same.</p>
     <label>Seating instructions<textarea name="brief" required maxlength="1800">Group everyone by the work they do. Decide which team each person belongs to. Keep good placements in place.</textarea></label>
     <label>Who should plan the layout?<select name="lead"><option value="vp">Let ${esc(first(vp))} decide</option><option value="delegate">Delegate to a teammate</option></select></label>
     <small>${state.requireApproval ? 'VP hiring is disabled.' : 'Your VP can hire a coordinator if needed.'} Delegating starts a tracked task. Moves take effect when the plan is ready.</small>
@@ -1608,6 +1647,13 @@ async function act(action, id) {
       setTimeout(() => URL.revokeObjectURL(a.href), 30000);
       break;
     }
+    case 'layout':
+      changeLayout();
+      break;
+    case 'applyLayout':
+      await update({ action: 'arrange', team: layout[page].name, plan: Number(id) });
+      dialog.close();
+      break;
     case 'expand':
       if (document.fullscreenElement) await document.exitFullscreen();
       else await $('#floor').requestFullscreen();
@@ -1625,7 +1671,7 @@ document.addEventListener('click', async (e) => {
   if (!btn || !state) return;
   const { action, id } = btn.dataset;
   try {
-    if (document.fullscreenElement && ['hire', 'select', 'team'].includes(action))
+    if (document.fullscreenElement && ['hire', 'select', 'team', 'layout'].includes(action))
       await document.exitFullscreen();
     await act(action, id);
   } catch (err) {
