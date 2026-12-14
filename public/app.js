@@ -926,7 +926,7 @@ function addProjectRow(initial = '') {
       : !p || p.kind === 'office'
         ? 'Office project · No repository access'
         : p.pushTarget
-          ? 'Git · Push after review'
+          ? 'Git · ' + publishLabel(p)
           : 'Git · Local unless requested with /push';
   };
   select.onchange();
@@ -945,6 +945,9 @@ function projectSummary(id) {
   const latest = open[0] || jobs[0];
   return `<p><b>${open.length} open</b> · ${esc(phase(latest))}<br>${esc(summary(latest))}</p>`;
 }
+function publishLabel(p) {
+  return p.syncMain ? 'Publish to main and sync folder' : p.pushTarget ? 'Push task branches' : 'Local by default';
+}
 function projectsList() {
   show(
     'Projects',
@@ -955,7 +958,7 @@ function projectsList() {
         (
           p,
         ) => `<article class="repo"><h3>${icon(p.kind === 'office' ? 'folder' : 'folder-git-2')}${esc(p.name)}</h3><small>${esc(p.path || 'Office project')}</small>
-      <p>${p.kind === 'office' ? 'No repository' : p.pushTarget ? 'Push after review' : 'Local by default'} · ${p.automatic && p.kind !== 'office' ? 'Automatic Git access' : 'Current participants'}<br>${
+      <p>${p.kind === 'office' ? 'No repository' : publishLabel(p)} · ${p.automatic && p.kind !== 'office' ? 'Automatic Git access' : 'Current participants'}<br>${
         live()
           .filter((a) => p.grants[a.id] || (p.kind !== 'office' && accessFor(p, a.id)))
           .map(
@@ -988,8 +991,12 @@ function permissionForm(id) {
     `<form id="permissions">
     ${project ? '<p class="sub">' + esc(project.path || project.name) + '</p>' : '<label>Local Git root<input name="path" required placeholder="F:\\git\\my-project" autocomplete="off"></label>'}
     <div ${project?.kind === 'office' ? 'hidden' : ''}>
-    <p class="sub">Assigned employees can create task branches. Consultants can only read. No automatic merges.</p>
-    <label>After management accepts a commit<select name="publish"><option value="local">Keep local unless requested with /push</option><option value="origin" ${project?.pushTarget ? 'selected' : ''}>Push new task branches to origin</option></select></label>
+    <label>After management approval<select name="publish">
+      <option value="local">Keep local unless requested with /push</option>
+      <option value="origin" ${project?.pushTarget && !project.syncMain ? 'selected' : ''}>Push new task branches to origin</option>
+      <option value="main" ${project?.syncMain ? 'selected' : ''}>Publish to main and sync folder</option>
+    </select></label>
+    <p class="sub">Main mode publishes a task branch, then updates origin/main and your clean main checkout by fast-forward only. Include “local only” in an assignment to skip publishing.</p>
     </div><details><summary>Access exceptions (optional)</summary>
     ${live()
       .map(
@@ -1037,7 +1044,8 @@ function permissionForm(id) {
       path: d.path,
       grants,
       automatic: true,
-      autoPush: d.publish === 'origin',
+      autoPush: ['origin', 'main'].includes(d.publish),
+      syncMain: d.publish === 'main',
       blocked,
     });
     projectsList();
@@ -1048,7 +1056,7 @@ function planProject(id) {
   show(
     'Plan with ' + first(chief()),
     `<form id="planning"><label>Goal for ${esc(p.name)}<textarea name="brief" required maxlength="12000" placeholder="Have the team investigate, implement and review…"></textarea></label>
-    <p class="sub">Your VP can hire and assign up to five tasks. ${p.kind === 'office' ? 'This project has its own memory and no repository.' : p.pushTarget ? 'Accepted changes push to origin.' : 'Prefix with /push to publish accepted commits on task branches.'}</p>
+    <p class="sub">Your VP can hire and assign up to five tasks. ${p.kind === 'office' ? 'This project has its own memory and no repository.' : p.pushTarget ? publishLabel(p) + ' after approval.' : 'Prefix with /push to publish accepted commits on task branches.'}</p>
     <div class="row"><button class="primary">Plan and delegate</button></div></form>`,
   );
   $('#planning').onsubmit = submit(async (d) => {
@@ -1082,14 +1090,12 @@ function chooseProject() {
         : ''
       : project.kind === 'office'
         ? 'Office project · No repository access'
-        : permission === 'auto'
-          ? 'Automatic access · ' +
+        : permission === 'auto' || permission === 'edit'
+          ? (permission === 'auto' ? 'Automatic access · ' : 'Edit access · ') +
             (project.pushTarget
-              ? 'Push to origin after review.'
+              ? publishLabel(project) + ' after review.'
               : 'Local branch by default. Use /push to publish.')
-          : permission === 'edit'
-            ? 'Edit access · Changes go to a new local branch.'
-            : permission === 'read'
+          : permission === 'read'
               ? 'Read access · Inspection and reporting only.'
               : 'Grant employee access in Projects first.';
     for (const box of f.querySelectorAll('[name=depends]')) {
@@ -1121,12 +1127,15 @@ function gitStatus(j) {
     ${g ? `<small>Base commit ${esc(g.base.slice(0, 10))}</small>` : ''}
     ${g?.progress && j.status === 'working' ? '<p>' + esc(g.progress) + '</p>' : ''}
     ${g?.files?.length ? '<details><summary>' + g.files.length + ' files inspected</summary><pre>' + esc(g.files.join('\n')) + '</pre></details>' : ''}
+    ${project?.syncMain && j.localOnly && j.status === 'accepted' && !g?.reversal && !g?.pushed && (g?.commit || (j.previous && getJob(j.previous)?.git?.commit)) && j.permission === 'edit' && ['auto', 'edit'].includes(project.grants[j.agent]) ? button('publishApproved', 'Publish approved snapshot to main', 'git-branch', j.id, 'outline') : ''}
     ${
       g?.commit
         ? `<p>Local commit <b>${esc(g.commit.slice(0, 10))}</b></p><code>${esc(g.branch)}</code><pre>${esc(g.stats)}</pre>
-      <small>Git whitespace checks passed. ${g.checked.length} JS or JSON files validated. Project tests were not run. No automatic merge.</small>
-      ${g.pushed ? '<p>Pushed to origin · ' + today(g.pushed) + '</p>' : g.pushError ? '<p class="alert">' + esc(g.pushError) + '</p>' : ''}
-      ${project && !g.reversal && !g.pushed && j.status === 'accepted' && ['auto', 'edit'].includes(project.grants[j.agent]) ? button('push', 'Push branch to origin', 'git-branch', j.id, 'outline') : ''}
+      <small>Git whitespace checks passed. ${g.checked.length} JS or JSON files validated. Deskfolk did not run project tests.</small>
+      ${g.consolidated ? '<p>Includes the full revision from ' + esc(g.reviewedSnapshot.slice(0, 10)) + '.</p>' : ''}
+      ${g.pushed ? '<p>' + (g.synced ? 'Published to origin/main · Folder synced' : g.mainPushed ? 'Published to origin/main · Folder sync pending' : 'Task branch published to origin') + ' · ' + today(g.synced || g.pushed) + '</p>' : j.localOnly ? '<p>Local only · Automatic publishing off for this task</p>' : ''}
+      ${g.pushError ? '<p class="alert">' + esc(g.pushError) + (g.retryAt ? ' Automatic retry scheduled.' : '') + '</p>' : ''}
+      ${project && !g.reversal && (!g.pushed || (g.pushError && project.syncMain)) && j.status === 'accepted' && ['auto', 'edit'].includes(project.grants[j.agent]) ? button('push', project.syncMain && !j.localOnly ? (g.pushed ? 'Retry main sync' : 'Publish to main and sync') : 'Push branch to origin', 'git-branch', j.id, 'outline') : ''}
       ${g.reversal ? `<p>Reversal by ${esc(label(g.reversal.by))} · ${esc(g.reversal.commit.slice(0, 10))}</p><code>${esc(g.reversal.branch)}</code><small>Original branches unchanged. Future tasks using this input start from the restored snapshot.</small>` : project && j.status === 'accepted' && ['auto', 'edit'].includes(project.grants[j.agent]) ? button('reverse', 'Reverse on new local branch', 'undo-2', j.id, 'outline') : ''}
       <div class="row">${project ? button('diff', 'Review diff', 'git-compare', j.id, 'outline') : ''}${button('branch', 'Copy branch', 'copy', j.id, 'outline')}</div>`
         : j.status === 'delivered'
@@ -1896,6 +1905,7 @@ async function act(action, id) {
       $('[data-action=branch]').textContent = 'Copied';
       break;
     case 'reverse':
+    case 'publishApproved':
     case 'push':
       await update({ action, id });
       break;

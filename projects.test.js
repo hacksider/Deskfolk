@@ -338,6 +338,129 @@ test('project auto-push never publishes unrelated local commits', async (t) => {
   assert.equal(git('ls-remote', '--heads', 'origin', job.git.branch), '');
 });
 
+function publishing(t) {
+  const f = fixture(t);
+  origin(t, f.git);
+  f.office.projects.configure({ id: f.id, automatic: true, autoPush: true, syncMain: true });
+  f.remote = (branch = 'main') => f.git('ls-remote', '--heads', 'origin', branch).split('\t')[0];
+  return f;
+}
+
+test('management approval publishes and fast-forwards the clean checkout exactly once', async (t) => {
+  const { office, git, start, replies, remote, path } = publishing(t);
+  const base = git('rev-parse', 'HEAD');
+  replies.push(read, edit, { answer: 'Reviewed.', accept: true });
+  office.managed = true;
+  const job = start();
+  assert.equal(remote(), base);
+  await settle();
+  assert.equal(job.status, 'accepted', job.reviewError);
+  assert.ok(job.git.synced, job.git.pushError);
+  assert.equal(remote(job.git.branch), job.git.commit);
+  assert.equal(remote(), job.git.commit);
+  assert.equal(git('rev-parse', 'HEAD'), job.git.commit);
+  assert.equal(git('rev-parse', 'origin/main'), job.git.commit);
+  assert.match(readFileSync(join(path, 'sum.cjs'), 'utf8'), /a\+b/);
+  assert.equal(git('status', '--porcelain'), '');
+  office.projects.push(job.id);
+  assert.equal(git('rev-list', '--count', 'main'), '2');
+});
+
+test('a verification-only revision publishes the approved tree without rejected history', async (t) => {
+  const { office, git, start, replies, remote, state } = publishing(t);
+  const base = remote();
+  replies.push(read, edit, { result }, { answer: 'Review' });
+  const first = start();
+  await settle();
+  office.decide(first.id, false, 'No push was performed. Check the evidence.');
+  await settle();
+  const final = state.jobs.find((j) => j.previous === first.id);
+  assert.equal(final.localOnly, false);
+  assert.equal(final.git.base, base);
+  assert.match(office.projects.diff(final.id), /a\+b/);
+  assert.equal(remote(first.git.branch), '');
+  office.decide(final.id, true);
+  assert.ok(final.git.synced, final.git.pushError);
+  assert.equal(git('rev-parse', 'HEAD^{tree}'), git('rev-parse', first.git.commit + '^{tree}'));
+  assert.equal(git('rev-parse', 'HEAD^'), base);
+  assert.equal(remote(), final.git.commit);
+});
+
+test('explicit local-only work stays private across review and edited revisions', async (t) => {
+  const { office, dev, id, replies, remote, state } = publishing(t);
+  replies.push(read, edit, { result, edits: [{ path: 'tests.txt', find: '', replace: 'ok' }] });
+  const first = office.start(dev.id, 'task', 'Fix sum, local-only', null, 'You', null, { projectId: id });
+  await settle();
+  office.decide(first.id, false, 'Add a test');
+  await settle();
+  const final = state.jobs.find((j) => j.previous === first.id);
+  assert.equal(final.localOnly, true);
+  assert.ok(final.git.commit);
+  assert.equal(final.git.base, first.git.base);
+  office.decide(final.id, true);
+  assert.equal(remote(final.git.branch), '');
+  assert.equal(remote(), first.git.base);
+});
+
+test('a dirty checkout keeps its edits, then a retry syncs the existing remote branch', async (t) => {
+  const { office, git, start, replies, remote, path } = publishing(t);
+  replies.push(read, edit);
+  const job = start();
+  await settle();
+  const file = join(path, 'sum.cjs');
+  const original = readFileSync(file);
+  writeFileSync(file, 'unfinished');
+  office.decide(job.id, true);
+  assert.equal(remote(job.git.branch), job.git.commit);
+  assert.equal(remote(), job.git.base);
+  assert.equal(readFileSync(file, 'utf8'), 'unfinished');
+  assert.match(job.git.pushError, /Local work/);
+  assert.ok(job.git.retryAt);
+  writeFileSync(file, original);
+  job.git.retryAt = 1;
+  office.projects.retryPublishing();
+  assert.ok(job.git.synced, job.git.pushError);
+  assert.equal(remote(), job.git.commit);
+  assert.equal(git('rev-parse', 'HEAD'), job.git.commit);
+  assert.equal(job.git.pushError, undefined);
+  assert.ok(job.issues.find((i) => i.kind === 'push').resolved);
+});
+
+test('only the explicitly selected legacy approval can release a local-only revision chain', async (t) => {
+  const { office, git, start, replies, remote, state } = publishing(t);
+  replies.push(read, edit, { result }, { answer: 'Review' });
+  const original = start({ localOnly: true });
+  await settle();
+  office.decide(original.id, false, 'Verify');
+  await settle();
+  const verified = state.jobs.find((j) => j.previous === original.id);
+  office.decide(verified.id, true);
+  verified.git = { base: original.git.commit, name: original.git.name };
+  assert.equal(remote(), original.git.base);
+  assert.throws(() => office.projects.publishApproved(original.id), /accepted/);
+  office.projects.publishApproved(verified.id);
+  assert.ok(verified.git.synced, verified.git.pushError);
+  assert.equal(remote(), verified.git.commit);
+  assert.equal(git('rev-parse', 'main^{tree}'), git('rev-parse', original.git.commit + '^{tree}'));
+  assert.equal(original.localOnly, true);
+});
+
+test('a moved main cannot be overwritten when another task is approved', async (t) => {
+  const { office, git, start, replies, remote } = publishing(t);
+  replies.push(read, edit);
+  const job = start();
+  await settle();
+  git('push', 'origin', 'HEAD:refs/heads/old-base');
+  git('commit', '--allow-empty', '-m', 'Independent work');
+  git('push', 'origin', 'main');
+  const moved = remote();
+  office.decide(job.id, true);
+  assert.match(job.git.pushError, /moved/);
+  assert.equal(remote(), moved);
+  assert.equal(git('rev-parse', 'HEAD'), moved);
+  assert.equal(remote(job.git.branch), job.git.commit);
+});
+
 test('automatic access covers a new hire in the same VP plan and read-only consultation', async (t) => {
   const { office, state, id, vp, dev, replies, calls } = fixture(t);
   office.projects.configure({ id, automatic: true });

@@ -486,12 +486,11 @@ export class Office {
       job.projectName = project.name;
       if (type === 'chat') job.status = 'queued';
       job.pushTarget = options.pushTarget;
-      job.localOnly =
-        options.localOnly ||
-        /\b(local only|keep (?:it )?local|no push|do not push|don['’]t push|never push)\b/i.test(
-          job.brief,
-        );
-      if (!manager && !options.previous && !options.requestFor && /^\/push\s+/i.test(job.brief)) {
+      // A revision quotes the employee's report. Only the owner's instruction sets policy.
+      const direct = source === 'You' && !manager && !options.previous && !options.requestFor;
+      job.localOnly = !!options.localOnly || (direct &&
+        /\b(local[ -]only|keep (?:it )?local|no push|do not push|don['’]t push|never push|do not publish|don['’]t publish)\b/i.test(job.brief));
+      if (direct && /^\/push\s+/i.test(job.brief)) {
         check(project.kind !== 'office', 'Use /push only with a Git repository.');
         job.pushTarget = this.projects.pushTarget(project.id);
         job.brief = field(job.brief.replace(/^\/push\s+/i, ''));

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { realpathSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, realpathSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
@@ -76,6 +76,57 @@ function destination(root) {
   if (!url || /[\r\n]/.test(url) || url.startsWith('-'))
     throw Error('A single origin push destination is required.');
   return { url, fingerprint: createHash('sha256').update(url).digest('hex') };
+}
+
+function checkBranch(root, g) {
+  if (
+    !hash.test(g?.commit) || !hash.test(g.base) || !/^deskfolk\/[a-f0-9-]{36}$/.test(g.branch) ||
+    cmd(root, ['rev-parse', '--verify', 'refs/heads/' + g.branch]).trim() !== g.commit ||
+    cmd(root, ['rev-list', '--parents', '-1', g.commit]).trim() !== g.commit + ' ' + g.base
+  ) throw Error('Task branch changed since review.');
+}
+
+function checkCheckout(project, g) {
+  const root = project.path;
+  if (cmd(root, ['symbolic-ref', '-q', 'HEAD'], { allowOne: true }).trim() !== 'refs/heads/main')
+    throw Error('Check out main to sync this project.');
+  const head = cmd(root, ['rev-parse', 'HEAD']).trim();
+  if (head === g.commit) return false;
+  if (head !== g.base) throw Error('Local main moved. Integration needs a new review.');
+  const busy = ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-apply', 'rebase-merge', 'sequencer'];
+  if (busy.some((file) => existsSync(join(project.metadata, file))) ||
+      cmd(root, ['status', '--porcelain=v1', '--untracked-files=normal']).length)
+    throw Error('Local work detected. Finish or save your changes before syncing main.');
+  // A clean status omits ignored files. Never overwrite one with a newly tracked file.
+  const added = cmd(root, ['diff', '--no-renames', '--diff-filter=A', '--name-only', '-z', g.base, g.commit, '--']);
+  if (added.split('\0').some((path) => path && existsSync(join(root, path))))
+    throw Error('A local file would be overwritten. Main was left unchanged.');
+  return true;
+}
+
+function advanceMain(project, g, url, remoteHead) {
+  const root = project.path;
+  if (remoteHead !== g.base && remoteHead !== g.commit)
+    throw Error('Origin main is missing or moved. The task branch is available for integration.');
+  if (cmd(root, ['remote', 'get-url', 'origin']).trim() !== url)
+    throw Error('Main sync requires matching fetch and push destinations.');
+  if (remoteHead !== g.commit) {
+    checkCheckout(project, g);
+    cmd(root, ['push', '--no-follow-tags', '--recurse-submodules=no', '--', url,
+      g.commit + ':refs/heads/main'], { remote: true });
+  }
+  g.mainPushed ??= Date.now();
+  // The remote operation can take time. Recheck before touching the worktree.
+  if (checkCheckout(project, g)) {
+    cmd(root, ['-c', 'merge.autoStash=false', 'merge', '--ff-only', '--no-overwrite-ignore',
+      '--no-edit', '--no-autostash', g.commit]);
+  }
+  const tracking = 'refs/remotes/origin/main';
+  const old = cmd(root, ['rev-parse', '-q', '--verify', tracking], { allowOne: true }).trim();
+  if (!old || old === g.base)
+    cmd(root, ['update-ref', tracking, g.commit, old || '0'.repeat(g.commit.length)]);
+  g.synced = Date.now();
+  project.head = g.commit;
 }
 function inspect(path) {
   if (typeof path !== 'string' || !isAbsolute(path) || /^[\\/]{2}|[\r\n\0]/.test(path))
@@ -327,6 +378,7 @@ export class Projects {
     automatic = grants === undefined,
     blocked = [],
     autoPush = false,
+    syncMain = false,
   }) {
     if (!Array.isArray(blocked)) throw Error('Invalid exclusions.');
     for (const agent of blocked) this.office.person(agent);
@@ -348,6 +400,7 @@ export class Projects {
       project.kind !== 'office' && autoPush === true
         ? destination(project.path).fingerprint
         : undefined;
+    project.syncMain = !!project.pushTarget && syncMain === true;
     if (!id) this.items.push(project);
     project.automatic = automatic === true;
     project.blocked = [...new Set(blocked)];
@@ -367,6 +420,46 @@ export class Projects {
       1,
     );
     this.office.save();
+  }
+  // A verification-only response can finish a revision. Review the cumulative tree on
+  // a single branch, without making rejected intermediate commits public ancestors.
+  prepareRevision(job) {
+    const g = job.git;
+    if (!job.previous || !g || g.consolidated || g.reversal || g.pushed || job.permission !== 'edit') return;
+    const project = this.require(job.projectId, job.agent);
+    const root = project.path;
+    if (inspect(root).metadata !== project.metadata) throw Error('Project location changed.');
+    let base = g.base;
+    let step = job;
+    const checked = new Set(g.checked);
+    const seen = new Set([job.id]);
+    while (step.previous && !step.git?.consolidated) {
+      step = this.office.board.task(step.previous);
+      if (seen.has(step.id) || step.status !== 'revision' || step.projectId !== project.id ||
+          step.permission !== 'edit' || !step.git || step.git.reversal) break;
+      seen.add(step.id);
+      if ((step.git.commit || step.git.base) !== base) break;
+      if (!step.git.commit) continue;
+      checkBranch(root, step.git);
+      base = step.git.base;
+      for (const file of step.git.checked || []) checked.add(file);
+    }
+    if (base === g.base) return;
+    if (g.commit) checkBranch(root, g);
+    const tip = g.commit || g.base;
+    const tree = cmd(root, ['rev-parse', tip + '^{tree}']).trim();
+    const delivery = { name: g.name, base, files: g.files, consolidated: true, reviewedSnapshot: tip };
+    if (tree !== cmd(root, ['rev-parse', base + '^{tree}']).trim()) {
+      cmd(root, ['diff', '--no-ext-diff', '--no-textconv', '--check', base, tip, '--']);
+      const stats = cmd(root, ['diff', '--no-ext-diff', '--no-textconv', '--stat', base, tip, '--']).trim();
+      const commit = cmd(root, ['commit-tree', tree, '-p', base], {
+        input: 'Apply reviewed project revision\n',
+      }).trim();
+      const branch = 'deskfolk/' + randomUUID();
+      cmd(root, ['update-ref', 'refs/heads/' + branch, commit, '0'.repeat(commit.length)]);
+      Object.assign(delivery, { commit, branch, stats, checked: [...checked] });
+    }
+    job.git = delivery;
   }
   diff(id) {
     const job = this.office.board.task(id);
@@ -422,8 +515,23 @@ export class Projects {
     this.office.save();
     return g.reversal;
   }
-  push(id) {
+  publishApproved(id) {
     const job = this.office.board.task(id);
+    const project = this.require(job.projectId, job.agent);
+    if (!project.syncMain || !project.pushTarget || job.status !== 'accepted' ||
+        job.permission !== 'edit' || project.grants[job.agent] === 'read' ||
+        job.git?.reversal || job.git?.pushed || !job.localOnly)
+      throw Error('Select a local-only accepted edit on a project with main sync enabled.');
+    this.prepareRevision(job);
+    if (!job.git?.commit) throw Error('No approved change to publish.');
+    job.localOnly = false;
+    job.pushTarget = project.pushTarget;
+    this.office.board.event(job, null, job.agent, 'Requested publication of the accepted snapshot.', 'Decision');
+    this.pushAfterReview(job);
+  }
+  push(id, automatic = false) {
+    const job = this.office.board.task(id);
+    if (job.status === 'accepted') this.prepareRevision(job);
     const g = job.git;
     if (
       job.status !== 'accepted' ||
@@ -435,59 +543,79 @@ export class Projects {
       throw Error('Only accepted task commits can be pushed.');
     const project = this.require(job.projectId, job.agent);
     if (project.grants[job.agent] === 'read') throw Error('Edit permission was revoked.');
-    if (g.pushed) return;
+    const sync = project.syncMain && project.pushTarget && !job.localOnly;
+    if (g.pushed && (!sync || g.synced)) return;
     const root = project.path;
     if (inspect(root).metadata !== project.metadata) throw Error('Reconnect the changed project.');
     const { url, fingerprint } = destination(root);
-    if (
-      (project.pushTarget || job.pushTarget) &&
-      (project.pushTarget || job.pushTarget) !== fingerprint
-    )
+    if ([project.pushTarget, job.pushTarget, g.destination].some((pin) => pin && pin !== fingerprint))
       throw Error('Origin changed. Update project access before publishing.');
+    if (automatic && (job.localOnly || (!project.pushTarget && !job.pushTarget)))
+      throw Error('Automatic publishing is disabled.');
+    checkBranch(root, g);
     const ref = 'refs/heads/' + g.branch;
-    if (
-      cmd(root, ['rev-parse', '--verify', ref]).trim() !== g.commit ||
-      cmd(root, ['rev-list', '--parents', '-1', g.commit]).trim() !== g.commit + ' ' + g.base
-    )
-      throw Error('Task branch changed since review.');
     const heads = cmd(root, ['ls-remote', '--heads', '--', url], { remote: true })
       .trim()
       .split('\n')
       .map((line) => line.split('\t'));
-    if (heads.some(([, name]) => name === ref))
+    const published = heads.find(([, name]) => name === ref)?.[0];
+    if (published && published !== g.commit)
       throw Error('The remote task branch already exists.');
-    if (!heads.some(([oid]) => oid === g.base))
+    if (!published && !heads.some(([oid]) => oid === g.base))
       throw Error(
         'The base is not a current branch tip on origin. Unpublished history will stay local.',
       );
-    cmd(
-      root,
-      ['push', '--no-follow-tags', '--recurse-submodules=no', '--', url, g.commit + ':' + ref],
-      { remote: true },
-    );
-    g.pushed = Date.now();
+    g.destination = fingerprint;
+    if (!published) {
+      cmd(root, ['push', '--no-follow-tags', '--recurse-submodules=no', '--', url,
+        g.commit + ':' + ref], { remote: true });
+    }
+    g.pushed ??= Date.now();
+    if (sync) {
+      this.office.save();
+      advanceMain(project, g, url, heads.find(([, name]) => name === 'refs/heads/main')?.[0]);
+    }
     delete g.pushError;
+    delete g.retryAt;
+    delete g.attempts;
+    const message = g.synced
+      ? 'Published ' + g.commit.slice(0, 10) + ' to origin/main and synced the local folder.'
+      : 'Pushed ' + g.branch + ' to origin.';
     for (const issue of job.issues)
       if (issue.kind === 'push' && !issue.resolved) {
         issue.resolved = g.pushed;
-        issue.resolution = 'Pushed to origin.';
+        issue.resolution = message;
       }
-    this.office.board.note(
-      this.office.person(job.agent),
-      job,
-      'Pushed ' + g.branch + ' to origin.',
-    );
+    this.office.board.note(this.office.person(job.agent), job, message);
     this.office.save();
   }
   pushAfterReview(job) {
-    if (!job.git?.commit || !job.projectId) return;
+    if (job.status !== 'accepted' || !job.git?.commit || job.git.reversal || !job.projectId) return;
     const project = this.items.find((p) => p.id === job.projectId);
     if (job.localOnly || (!project?.pushTarget && !job.pushTarget)) return;
     try {
-      this.push(job.id);
+      this.push(job.id, true);
     } catch (error) {
-      job.git.pushError = error.message;
-      this.office.board.flag(job, job.agent, 'Push failed. ' + error.message, false, 'push');
+      const g = job.git;
+      g.pushError = error.message;
+      g.attempts = (g.attempts || 0) + 1;
+      delete g.retryAt;
+      if (g.attempts < 4) g.retryAt = Date.now() + 60000 * 2 ** (g.attempts - 1);
+      const phase = g.mainPushed ? 'Local sync pending. ' : g.pushed ? 'Main update pending. ' : 'Push failed. ';
+      this.office.board.flag(job, job.agent, phase + error.message, false, 'push', 'publish');
+      this.office.save();
+    }
+  }
+  retryPublishing() {
+    for (const job of this.office.state.jobs) {
+      if (!job.git?.retryAt || job.git.retryAt > Date.now()) continue;
+      delete job.git.retryAt;
+      const project = this.items.find((p) => p.id === job.projectId);
+      if (project && this.allowed(project.id, job.agent) &&
+          this.office.state.people.some((p) => p.id === job.agent && !p.fired))
+        this.pushAfterReview(job);
+      this.office.save();
+      break;
     }
   }
   pushTarget(id) {

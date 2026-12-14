@@ -73,6 +73,8 @@ function dispatch(d) {
       return office.projects.saveNotes(d.id, d.notes);
     case 'push':
       return office.projects.push(d.id);
+    case 'publishApproved':
+      return office.projects.publishApproved(d.id);
     case 'reverse':
       return office.projects.reverse(d.id);
     case 'disconnectProject':
@@ -236,6 +238,7 @@ server.listen(port, '127.0.0.1', () => {
   updateNews();
   setInterval(updateNews, 30 * 60000).unref();
   setInterval(refresh, 60000).unref();
+  setInterval(() => office.projects.retryPublishing(), 15000).unref();
   console.log('Deskfolk ' + version + '  ' + origin + '  |  Keep this window open while working.');
   console.log('Local office data: ' + file);
   open();

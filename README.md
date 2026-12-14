@@ -1,4 +1,4 @@
-# Deskfolk 3.9.0
+# Deskfolk 4.0.0
 
 **Give Mara a project. She’ll put a team on it.** Run a little pixel office on your PC where AI employees plan, build, review and remember their work. The cat has no deadlines.
 
@@ -16,7 +16,7 @@ Clone or download and extract the [source](https://github.com/hacksider/Deskfolk
 | --- | --- | --- |
 | Run this copy | **Start Deskfolk.bat** | Opens [your office](http://127.0.0.1:4376) from this folder. Needs Node.js 22.13+ with npm and downloads missing web assets on first use. |
 | Install for my Windows account | **Install Deskfolk.bat** | Installs into `%LOCALAPPDATA%\Programs\Deskfolk` and adds desktop and Start menu shortcuts. |
-| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-3.9.0.exe`. Copy just the EXE to the other PC and run it. |
+| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-4.0.0.exe`. Copy just the EXE to the other PC and run it. |
 
 **Already have an office?** Use the launcher in its original folder. A separate installation starts with a fresh office because records are keyed to the app location. Keep the console open while people work. Run one copy at a time. Close it after the team finishes before updating.
 
@@ -63,14 +63,16 @@ Deskfolk matches relevant words in saved records. It respects project access and
 
 Connect a trusted local repository under **Projects**. Deskfolk automatically grants access for assigned work within your exceptions. Reading code, writing requirements or reviewing a task may produce a report without a commit.
 
-Code changes land on **local `deskfolk/*` branches**. Your checked-out branch stays put. In the linked repository, try these commands.
+Code changes start on **local `deskfolk/*` branches**. To publish automatically, choose **Projects → Access → Publish to main and sync folder**. After management approval, Deskfolk pushes a task branch and fast-forwards GitHub and your clean local `main` when both match the reviewed starting point. Use **Push new task branches to origin** to leave `main` alone.
+
+In the linked repository, try these commands.
 
 ```powershell
 git branch --list "deskfolk/*"
 git log --all --oneline --decorate --graph -15
 ```
 
-Open **Tasks → Review diff** to inspect a change. Publishing a branch and merging it into `main` are separate steps. A local-only task overrides automatic publishing. See the [Git guide](docs/guide.md#git-projects) for push options, branch checks and reversals.
+Open **Tasks → Review diff** to inspect a change. Include “local only” in the original request to skip automatic publishing. See the [Git guide](docs/guide.md#git-projects) for retries, branch checks and reversals.
 
 ## Your office stays on your machine
 

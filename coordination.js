@@ -467,6 +467,11 @@ export class TaskBoard {
     const lines = [
       'Completed · ' + title,
       ...outcomes,
+      ...steps.filter((step) => step.git?.commit).map(({ git, localOnly }) =>
+        'Git · ' + git.commit.slice(0, 10) + ' · ' +
+        (git.synced ? 'Published to main and synced locally' : git.mainPushed ? 'Published to main, local sync pending' :
+          git.pushed ? 'Published to ' + git.branch : localOnly ? 'Local only' : 'Local branch') +
+        (git.pushError ? ' · ' + git.pushError : '')),
       job.decisionNote && 'Review · ' + short(job.decisionNote, 200),
       signed.length &&
         'Risk decisions · ' +
@@ -583,6 +588,7 @@ export class TaskBoard {
       job.status = 'queued';
       return;
     }
+    this.office.projects.prepareRevision(job);
     job.result = answer;
     if (!job.seating) Object.assign(job, takeaways(response));
     job.status = 'delivered';
