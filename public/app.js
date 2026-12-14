@@ -34,6 +34,7 @@ const menu = [
   ['office', 'Office', 'building-2'],
   ['team', 'Team', 'users'],
   ['tasks', 'Tasks', 'clipboard-list'],
+  ['reports', 'Reports', 'notebook-text'],
   ['reviews', 'Reviews', 'chart-no-axes-column'],
 ];
 const templates = [
@@ -84,8 +85,13 @@ const person = (id) => state.people.find((p) => p.id === id);
 const chief = () => live().find((p) => p.kind === 'vp');
 const current = () => person(selected);
 const getJob = (id) => state.jobs.find((j) => j.id === id);
-const working = (p) => state.jobs.find((j) => j.agent === p.id && j.status === 'working');
+const working = (p) =>
+  state.jobs.find((j) => (j.consult?.agent || j.agent) === p.id && j.status === 'working');
 const resultNames = {
+  blocked: 'Blocked',
+  queued: 'Queued',
+  waiting: 'Waiting on approval',
+  cancelled: 'Cancelled',
   delivered: 'Awaiting approval',
   done: 'Completed',
   working: 'Working',
@@ -223,6 +229,10 @@ function render() {
     item.querySelector('.pill')?.remove();
     if (count) item.insertAdjacentHTML('beforeend', '<span class="pill">' + count + '</span>');
   }
+  const reportTab = $('nav [data-action="reports"]');
+  reportTab.querySelector('.pill')?.remove();
+  const count = taskJobs().flatMap(openIssues).length;
+  if (count) reportTab.insertAdjacentHTML('beforeend', '<span class="pill alert">' + count + '</span>');
   const start = Math.max(0, Math.floor(team.findIndex((p) => p.id === selected) / 3) * 3);
   const visible = team.slice(start, start + 3);
   $('#team').innerHTML =
@@ -241,6 +251,7 @@ function render() {
     if (drawer === 'tasks' || drawer === 'reviews') listJobs(drawer);
     else if (drawer?.startsWith('job:')) jobDetails(drawer.slice(4));
     else if (drawer === 'team') teamList();
+    else if (drawer === 'reports') reports();
   }
 }
 function choose(id) {
@@ -405,7 +416,8 @@ function assign(id, review = false) {
     `<form id="assignment">
   <label>${review ? 'Employee' : 'Assign to'}<select name="who">${options.map((p) => `<option value="${p.id}" ${p.id === id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.role)}</option>`).join('')}</select></label>
   <label>${review ? 'Focus (optional)' : 'Task brief'}<textarea name="brief" placeholder="${review ? 'What should the VP look for?' : 'Describe the outcome, constraints, and what a good result looks like…'}" maxlength="${review ? 2000 : 12000}" ${review ? '' : 'required'}></textarea></label>
-  <p class="sub">${review ? 'Your VP will review up to five recent task deliveries and your feedback.' : 'The result will appear in Tasks and in the employee’s chat.'}</p>
+  ${review ? '' : inputs()}
+  <p class="sub">${review ? 'Your VP will review up to five recent task deliveries and your feedback.' : 'Reports go to you and the VP. A teammate may see this brief and approved inputs during a consultation.'}</p>
   <div class="row"><button class="primary">${review ? 'Start review' : 'Assign task'}</button></div></form>`,
   );
   $('#assignment').onsubmit = submit(async (d) => {
@@ -415,10 +427,138 @@ function assign(id, review = false) {
       agent: review ? chief().id : d.who,
       subject: review ? d.who : null,
       brief: d.brief,
+      solo: d.mode === 'solo',
+      depends: new FormData($('#assignment')).getAll('depends'),
     });
     jobDetails(job);
   });
 }
+const taskJobs = () => state.jobs.filter((j) => j.type === 'task');
+const openIssues = (j) => (j.issues || []).filter((issue) => !issue.resolved);
+const label = (id) => person(id)?.name || 'You';
+const summary = (j) => {
+  const title = j.brief.split('\n')[0];
+  return title.length > 125 ? title.slice(0, 122) + '…' : title;
+};
+const phase = (j) =>
+  j.consult && ['working', 'queued'].includes(j.status)
+    ? 'Asking ' + first(person(j.consult.agent))
+    : resultNames[j.status];
+function inputs() {
+  const options = taskJobs().filter((j) => !['revision', 'cancelled', 'retried'].includes(j.status));
+  return `<label>Work style<select name="mode"><option value="auto">Consult teammates when helpful</option><option value="solo">Independent work only</option></select></label>
+  ${options.length ? `<details class="requirements"><summary>Prerequisites (optional)</summary><small>Starts after you accept all selected deliveries.</small><div>${options.map((j) => `<label><input type="checkbox" name="depends" value="${j.id}"><span>${esc(summary(j))}<small>${esc(label(j.agent))} · ${esc(phase(j))}</small></span></label>`).join('')}</div></details>` : ''}`;
+}
+function activity(j) {
+  if (j.type !== 'task') return '';
+  const upstream = j.depends.map(getJob);
+  const downstream = taskJobs().filter((x) => x.depends?.includes(j.id));
+  const links = (title, items) =>
+    items.length
+      ? `<h3>${title}</h3>` +
+        items
+          .map(
+            (x) =>
+              `<button class="related" data-action="job" data-id="${x.id}">${icon('corner-down-right')}<span>${esc(label(x.agent))} · ${esc(summary(x))}<small>${esc(phase(x))}</small></span></button>`,
+          )
+          .join('')
+      : '';
+  return `<section class="activity">
+    ${j.issues
+      .map(
+        (
+          issue,
+          index,
+        ) => `<article class="notice ${issue.resolved ? 'resolved' : ''}"><b>${esc(label(issue.from))} · ${issue.resolved ? 'Resolved' : issue.blocking ? 'Blocked' : 'Risk'}</b><p>${esc(issue.message)}</p>
+      ${issue.resolved ? '<small>' + esc(issue.resolution) + '</small>' : issue.kind === 'failure' ? '' : button('resolve', issue.blocking ? 'Respond and resume' : 'Address risk', 'message-circle', j.id + '/' + index, 'link')}</article>`,
+      )
+      .join('')}
+    ${links('Prerequisites', upstream)}
+    ${j.thread.length ? '<h3>Team discussion</h3>' : ''}
+    ${j.thread.map((e) => `<div class="exchange">${e.from ? face(person(e.from)) : icon('user-round')}<div><small>${esc(label(e.from))}${e.from !== e.to ? ' → ' + esc(label(e.to)) : ''} · ${esc(e.kind)} · ${time(e.time)}</small><div class="rich">${rich(e.message)}</div></div></div>`).join('')}
+    ${j.report ? `<article class="recap"><b>${esc(label(j.agent))} · Report</b><p>${esc(j.report)}</p>${j.next ? '<small>Next step · ' + esc(j.next) + '</small>' : ''}</article>` : ''}
+    ${links('Follow-up tasks', downstream)}
+    ${['queued', 'waiting', 'blocked', 'failed'].includes(j.status) ? button('stopTask', 'Cancel task', 'circle-x', j.id, 'link') : ''}
+  </section>`;
+}
+function reports() {
+  const jobs = taskJobs();
+  const issues = jobs.flatMap((j) => openIssues(j));
+  const waiting = jobs.filter((j) => j.status === 'waiting').length;
+  const ready = jobs.filter((j) => j.status === 'delivered').length;
+  const ordered = [...jobs].sort(
+    (a, b) =>
+      Number(!!openIssues(b).length) - Number(!!openIssues(a).length) ||
+      (b.completed || b.time) - (a.completed || a.time),
+  );
+  show(
+    'Team reports',
+    `
+    <div class="totals">${[
+      [issues.length, 'Open issues'],
+      [waiting, 'Waiting'],
+      [ready, 'For approval'],
+    ]
+      .map(([n, title]) => `<div><strong>${n}</strong><small>${title}</small></div>`)
+      .join('')}</div>
+    <p class="sub">${jobs.length ? 'Open a report to see the discussion, resolve issues or review the work.' : 'Assign a task to start collecting updates from the team. Risks and blockers appear here first.'}</p>
+    ${ordered
+      .map(
+        (j) => `<button class="report-card" data-action="job" data-id="${j.id}">
+      ${face(person(j.agent))}
+      <span><b>${esc(label(j.agent))}</b><small>${esc(phase(j))} · ${today(j.completed || j.time)} · ${time(j.completed || j.time)}</small>
+      <strong>${esc(summary(j))}</strong>
+      ${openIssues(j)
+        .map((i) => `<span class="alert">${i.blocking ? 'Blocked' : 'Risk'} · ${esc(i.message)}</span>`)
+        .join('')}
+      ${j.report ? '<span>' + esc(j.report) + '</span>' : ''}
+      ${j.next ? '<small>Next step · ' + esc(j.next) + '</small>' : ''}
+      ${j.thread.length ? '<small>' + j.thread.length + ' discussion updates</small>' : ''}</span>
+    </button>`,
+      )
+      .join('')}
+    <div class="row">${jobs.length ? button('export', 'Download report', 'download', '', 'link') : ''}${button('assign', 'New task', 'plus', selected, 'primary')}</div>`,
+    'reports',
+  );
+}
+function exportReports() {
+  const lines = ['# Deskfolk team report', new Date().toLocaleString()];
+  for (const j of taskJobs()) {
+    lines.push('## ' + label(j.agent) + ' · ' + phase(j), j.brief);
+    if (j.depends.length)
+      lines.push(
+        'Inputs from ' +
+          j.depends.map((id) => label(getJob(id).agent) + ' — ' + summary(getJob(id))).join(', '),
+      );
+    for (const e of j.thread) lines.push(label(e.from) + ' → ' + label(e.to) + ' · ' + e.message);
+    if (j.report) lines.push(j.report);
+    if (j.next) lines.push('Next step · ' + j.next);
+    for (const i of j.issues)
+      lines.push(
+        (i.resolved ? 'Resolved' : i.blocking ? 'Blocked' : 'Risk') +
+          ' · ' +
+          label(i.from) +
+          ' · ' +
+          i.message +
+          ' ' +
+          (i.resolution || ''),
+      );
+  }
+  return lines.join('\n\n');
+}
+function respond(key) {
+  const [id, index] = key.split('/');
+  const issue = getJob(id).issues[index];
+  show(
+    issue.blocking ? 'Unblock task' : 'Address risk',
+    `<p>${esc(issue.message)}</p><form id="response"><label>Your decision<textarea name="answer" required maxlength="3000"></textarea></label><div class="row"><button class="primary">${issue.blocking ? 'Send and resume' : 'Mark resolved'}</button></div></form>`,
+  );
+  $('#response').onsubmit = submit(async (d) => {
+    await update({ action: 'resolve', id, index: Number(index), answer: d.answer });
+    jobDetails(id);
+  });
+}
+
 function listJobs(view) {
   const review = view === 'reviews',
     jobs = state.jobs.filter((j) => j.type === (review ? 'review' : 'task'));
@@ -432,7 +572,7 @@ function listJobs(view) {
       jobs
         .map(
           (j) =>
-            `<button class="job" data-action="job" data-id="${j.id}"><span class="line"><small>${esc(person(j.subject || j.agent).name)} · ${today(j.time)}</small><span class="pill">${resultNames[j.status]}</span></span><strong>${esc(j.brief)}</strong></button>`,
+            `<button class="job" data-action="job" data-id="${j.id}"><span class="line"><small>${esc(person(j.subject || j.agent).name)} · ${today(j.time)}</small><span class="pill">${esc(phase(j))}</span></span><strong>${esc(j.brief)}</strong></button>`,
         )
         .join('') +
       (!jobs.length ? '<p>No ' + view + ' yet.</p>' : '') +
@@ -453,8 +593,8 @@ function jobDetails(id) {
     p = person(j.agent),
     review = j.type === 'review';
   const controls =
-    j.status === 'delivered' && !p.fired
-      ? button('revise', 'Request revision', 'pencil', id, 'outline') +
+    j.status === 'delivered'
+      ? (p.fired ? '' : button('revise', 'Request revision', 'pencil', id, 'outline')) +
         button('accept', 'Accept', 'check', id, 'primary')
       : j.status === 'failed' && !p.fired
         ? button('retry', 'Retry', 'rotate-ccw', j.id, 'primary')
@@ -464,7 +604,7 @@ function jobDetails(id) {
     '<div class="line"><b>' +
       esc(p.name) +
       '</b><span class="pill">' +
-      resultNames[j.status] +
+      esc(phase(j)) +
       '</span></div><small>Requested by ' +
       esc(j.source) +
       ' · ' +
@@ -474,13 +614,14 @@ function jobDetails(id) {
       '</small><p class="sub" style="white-space:pre-wrap;overflow-wrap:anywhere">' +
       esc(j.brief) +
       '</p>' +
+      activity(j) +
       (j.result
         ? '<div class="rich">' +
           rich(j.result) +
           '</div>' +
           button('download', 'Save as Markdown', 'download', id, 'link')
         : '') +
-      (j.error ? '<p>' + esc(j.error) + '</p>' : '') +
+      (j.error && !j.issues?.length ? '<p>' + esc(j.error) + '</p>' : '') +
       (j.feedback ? '<p class="sub">Feedback · ' + esc(j.feedback) + '</p>' : '') +
       '<div class="row">' +
       button(review ? 'reviews' : 'tasks', review ? 'Reviews' : 'Tasks', 'arrow-left', '', 'link') +
@@ -606,6 +747,25 @@ async function act(action, id) {
     case 'plan':
       await send('Who should I hire next? Help me decide based on our goals and current team.');
       break;
+    case 'reports':
+      reports();
+      break;
+    case 'resolve':
+      respond(id);
+      break;
+    case 'stopTask':
+      show(
+        'Cancel this task?',
+        '<p>Any work depending on this task will pause for your instructions.</p><div class="row">' +
+          button('job', 'Keep task', '', id) +
+          button('cancel', 'Cancel task', '', id, 'danger right') +
+          '</div>',
+      );
+      break;
+    case 'cancel':
+      await update({ action, id });
+      listJobs('tasks');
+      break;
     case 'tasks':
     case 'reviews':
       listJobs(action);
@@ -658,10 +818,14 @@ async function act(action, id) {
       if (window.speechSynthesis?.speaking) stopVoice();
       else speak(current().messages[id].text);
       break;
+    case 'export':
     case 'download': {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([getJob(id).result], { type: 'text/markdown' }));
-      a.download = 'Deskfolk-' + id.slice(0, 8) + '.md';
+      a.href = URL.createObjectURL(
+        new Blob([action === 'export' ? exportReports() : getJob(id).result], { type: 'text/markdown' }),
+      );
+      a.download =
+        action === 'export' ? 'Deskfolk-team-report.md' : 'Deskfolk-' + id.slice(0, 8) + '.md';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 30000);
       break;

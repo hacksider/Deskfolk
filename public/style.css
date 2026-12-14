@@ -1003,3 +1003,174 @@ dialog .job {
     transition: none !important;
   }
 }
+/* Coordination and task reports */
+.requirements,
+.recap,
+.notice,
+.totals > div {
+  border-radius: 12px;
+  padding: 12px;
+  background: #f5f5fb;
+  overflow-wrap: anywhere;
+}
+.requirements summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.requirements > div {
+  max-height: 155px;
+  overflow: auto;
+}
+.requirements label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  overflow-wrap: anywhere;
+}
+.requirements input {
+  accent-color: var(--violet);
+}
+.activity {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.activity h3 {
+  margin-top: 8px;
+}
+.related,
+.exchange,
+.report-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.exchange > div,
+.related span,
+.report-card > span {
+  min-width: 0;
+}
+.exchange .avatar,
+.report-card .avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+.exchange p,
+.notice p,
+.recap p {
+  margin: 5px 0;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+.exchange {
+  padding: 4px 0;
+}
+.related {
+  background: #f7f8fc;
+  font-size: 13px;
+}
+.notice,
+.alert {
+  color: #96381d;
+  background: #fff0e1;
+}
+.notice.resolved {
+  background: #e8f7f0;
+  color: #22634c;
+}
+.recap {
+  background: var(--soft);
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.totals strong {
+  font-size: 20px;
+}
+.report-card {
+  width: 100%;
+  border: 1px solid var(--edge);
+  margin: 10px 0;
+  padding: 14px;
+  line-height: 1.5;
+}
+.report-card > span {
+  font-size: 13px;
+  font-weight: 500;
+  display: grid;
+  gap: 5px;
+}
+.report-card .alert {
+  border-radius: 6px;
+  padding: 8px;
+}
+.report-card b {
+  font-size: 15px;
+}
+.report-card strong {
+  margin-top: 5px;
+}
+nav {
+  gap: clamp(9px, 1.45vw, 32px);
+}
+@media (max-width: 1220px) {
+  .owner {
+    display: none;
+  }
+  header .wrap {
+    gap: 18px;
+  }
+  nav {
+    gap: 10px;
+  }
+  nav button {
+    gap: 4px;
+  }
+}
+@media (max-width: 1000px) {
+  nav .icon {
+    display: none;
+  }
+  #model {
+    display: none;
+  }
+}
+@media (max-width: 780px) {
+  header .wrap {
+    gap: 0;
+  }
+  nav {
+    gap: 0;
+  }
+  nav button {
+    font-size: 12px;
+    padding: 2px;
+  }
+  nav .pill {
+    font-size: 10px;
+    padding: 1px 4px;
+  }
+  #model {
+    display: flex;
+  }
+}
+@media (max-width: 405px) {
+  #model {
+    display: none;
+  }
+  nav button {
+    flex-direction: column;
+    line-height: 1;
+  }
+  dialog {
+    padding: 16px;
+  }
+}

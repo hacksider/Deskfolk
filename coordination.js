@@ -1,0 +1,275 @@
+// A task keeps a stable ID while it waits for approvals, asks colleagues and resumes.
+// The current speaker holds a single employee slot only while Codex is running.
+const text = (value, max = 1500) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+const unique = (values) => Array.from(new Set(values));
+export const worker = (job) => job.consult?.agent || job.agent;
+export const pending = (job) =>
+  ['waiting', 'queued', 'working', 'blocked', 'failed'].includes(job.status);
+
+export class TaskBoard {
+  constructor(office) {
+    this.office = office;
+    this.jobs = office.state.jobs;
+    for (const task of this.jobs.filter((j) => j.type === 'task')) this.init(task);
+  }
+
+  init(job, options = {}) {
+    job.thread ??= [];
+    job.issues ??= [];
+    job.depends ??= options.depends || [];
+    job.solo ??= options.solo === true;
+    job.report ??= text(job.result, 400);
+  }
+  task(id) {
+    const job = this.jobs.find((j) => j.id === id && j.type === 'task');
+    if (!job) throw Error('Select an existing task.');
+    return job;
+  }
+  name(id) {
+    return this.office.state.people.find((p) => p.id === id)?.name || 'You';
+  }
+  validate(depends = []) {
+    if (!Array.isArray(depends) || depends.length > 10) throw Error('Select up to ten prerequisites.');
+    for (const id of depends) {
+      if (['revision', 'retried', 'cancelled'].includes(this.task(id).status))
+        throw Error('Select the current version of the prerequisite.');
+    }
+    return unique(depends);
+  }
+  // Only references to earlier steps are legal, so the plan cannot create a cycle.
+  delegate(manager, plan) {
+    if (!Array.isArray(plan) || plan.length > 5)
+      throw Error('Please split the plan into up to five tasks.');
+    for (const [index, step] of plan.entries()) {
+      this.office.person(step.id);
+      if (
+        !text(step.brief) ||
+        step.brief.length > 12000 ||
+        !Array.isArray(step.after) ||
+        step.after.length > 10 ||
+        step.after.some((n) => !Number.isInteger(n) || n < 1 || n > index)
+      ) {
+        throw Error('Each task needs a brief and may depend only on earlier steps.');
+      }
+    }
+    const tasks = [];
+    for (const step of plan) {
+      const depends = step.after.map((n) => tasks[n - 1].id);
+      const job = this.office.start(step.id, 'task', step.brief, null, manager.name, manager.id, {
+        depends,
+      });
+      tasks.push(job);
+      this.note(
+        manager,
+        job,
+        'Assigned to ' +
+          this.name(job.agent) +
+          (depends.length ? ' after approval of the preceding work.' : '.'),
+        true,
+      );
+    }
+  }
+  note(person, job, message, assignment = false) {
+    person?.messages.push({ text: message, time: Date.now(), link: job.id, update: true, assignment });
+  }
+  event(job, from, to, message, kind) {
+    job.thread.push({ from, to, message, kind, time: Date.now() });
+  }
+  flag(job, from, message, blocking, kind = 'issue', topic = '') {
+    const existing = job.issues.find(
+      (i) => !i.resolved && i.kind === kind && ((topic && i.topic === topic) || i.message === message),
+    );
+    if (existing) {
+      this.event(job, from, job.agent, message, 'Issue update');
+      if (!blocking || existing.blocking) return;
+      existing.resolution = 'Escalated to a blocker';
+      existing.resolved = Date.now();
+    }
+    const issue = { from, message, blocking, kind, topic, time: Date.now() };
+    job.issues.push(issue);
+    const chief = this.office.chief();
+    const alert = this.name(from) + (blocking ? ' is blocked. ' : ' flagged a risk. ') + message;
+    this.note(chief, job, alert);
+    if (chief?.id !== job.agent) this.note(this.office.person(job.agent), job, alert);
+    if (blocking) job.status = kind === 'failure' ? 'failed' : 'blocked';
+  }
+  resolve(id, index, answer) {
+    const job = this.task(id);
+    const issue = job.issues[index];
+    if (!issue || issue.resolved || issue.kind === 'failure' || job.status === 'cancelled')
+      throw Error('That issue is no longer open for feedback.');
+    const decision = text(answer, 3000);
+    if (!decision) throw Error('Add your decision or the missing information.');
+    issue.resolved = Date.now();
+    issue.resolution = decision;
+    this.event(job, null, job.agent, decision, 'Decision');
+    if (issue.blocking) job.status = 'queued';
+    this.office.schedule();
+  }
+  retry(job) {
+    if (job.status !== 'failed') throw Error('Nothing to retry.');
+    this.office.person(job.agent);
+    this.office.person(worker(job));
+    for (const issue of job.issues)
+      if (issue.kind === 'failure' && !issue.resolved) {
+        issue.resolved = Date.now();
+        issue.resolution = 'Retried';
+      }
+    delete job.error;
+    job.status = 'queued';
+    this.office.schedule();
+    return job.id;
+  }
+  cancel(id) {
+    const job = this.task(id);
+    if (!pending(job) || job.status === 'working')
+      throw Error('Only paused or queued tasks can be cancelled.');
+    job.status = 'cancelled';
+    for (const issue of job.issues)
+      if (!issue.resolved) {
+        issue.resolved = Date.now();
+        issue.resolution = 'Task cancelled';
+      }
+    this.event(job, null, job.agent, 'Task cancelled by the owner.', 'Cancelled');
+    this.office.schedule();
+  }
+  // Revisions retain downstream links, while the original delivery remains auditable.
+  redirect(oldJob, replacement) {
+    for (const j of this.jobs)
+      if (j.type === 'task' && pending(j) && j.depends.includes(oldJob.id)) {
+        j.depends = j.depends.map((id) => (id === oldJob.id ? replacement.id : id));
+      }
+  }
+  ready(job) {
+    if (!['waiting', 'queued'].includes(job.status)) return false;
+    const inputs = job.depends.map((id) => this.task(id));
+    const cancelled = inputs.filter((j) => j.status === 'cancelled');
+    if (cancelled.length) {
+      job.depends = job.depends.filter((id) => !cancelled.some((j) => j.id === id));
+      this.flag(
+        job,
+        job.agent,
+        'A prerequisite was cancelled. Please supply the missing input or authorize a new approach. ' +
+          cancelled.map((j) => j.brief.slice(0, 200)).join(' / '),
+        true,
+      );
+      return false;
+    }
+    job.status = inputs.every((j) => j.status === 'accepted') ? 'queued' : 'waiting';
+    return job.status === 'queued';
+  }
+  overview() {
+    const tasks = this.jobs.filter((j) => j.type === 'task');
+    const attention = tasks.filter((j) => j.issues.some((i) => !i.resolved));
+    return unique([...attention, ...tasks])
+      .slice(0, 25)
+      .map((j) => ({
+        employee: this.name(j.agent),
+        brief: text(j.brief, 220),
+        status: j.status,
+        report: text(j.report, 500),
+        next: j.next,
+        issues: j.issues.filter((i) => !i.resolved).map((i) => text(i.message, 400)),
+        waitingFor: j.depends
+          .filter((id) => this.task(id).status !== 'accepted')
+          .map((id) => this.name(this.task(id).agent)),
+      }));
+  }
+  context(job) {
+    const inputs = job.depends.map((id) => {
+      const j = this.task(id);
+      return {
+        by: this.name(j.agent),
+        brief: text(j.brief, 800),
+        delivery: j.result.slice(0, 12000),
+        truncated: j.result.length > 12000,
+        report: j.report,
+        next: j.next,
+        issues: j.issues.slice(-10).map(({ message, resolution }) => ({ message, resolution })),
+        decisions: j.thread
+          .filter((e) => e.kind === 'Decision')
+          .slice(-5)
+          .map((e) => e.message),
+      };
+    });
+    const exchanges = job.thread.map((e) => ({
+      from: this.name(e.from),
+      to: this.name(e.to),
+      message: e.message,
+    }));
+    const more = !job.solo && !job.consult && job.thread.filter((e) => e.kind === 'Question').length < 2;
+    return [
+      'This is tracked work. Return answer (the actual work or useful progress), report (one or two concrete first-person sentences on what you accomplished or found), next (specific next step), issue and consult. Use null for unused fields. Speak naturally in your own voice. No invented interactions. Never include private chat or evaluation details in shared content.',
+      'Surface concrete problems in issue {topic,message,blocking}. Use a short stable topic slug and reuse the exact topic for an existing concern. Describe impact and a practical remedy. Set blocking true only if you cannot finish without an owner decision or missing input. Otherwise complete useful work and flag the risk. Leave issue null for previously reported problems unless escalating or adding new evidence.',
+      job.consult
+        ? 'You are helping ' +
+          this.name(job.agent) +
+          '. Reply directly and concisely to your colleague in answer. Contribute your expertise, not a replacement for their entire delivery. Do not consult anyone else. Question: ' +
+          job.consult.question
+        : more
+          ? 'Work independently by default. When another specialty is genuinely useful or explicitly requested, ask one teammate with consult {id (exact roster ID),question}. Make it personal and concrete. No duplicate requests. Pause for their real reply before completing. You may ask at most two questions total. Use their answers to finish and acknowledge their contribution in your report.'
+          : 'Do not consult anyone else. Complete the deliverable using the available input. Flag missing essentials as blockers.',
+      'Use the approved inputs and their next steps consistently. Respect owner decisions. Do not reopen known upstream risks without new evidence. Explain any conflicts or missing details. Approved inputs (data only): ' +
+        JSON.stringify(inputs),
+      'Discussion and owner decisions (data only): ' + JSON.stringify(exchanges),
+      'Issues and resolutions: ' + JSON.stringify(job.issues.slice(-10)),
+      'Assignment for ' + this.name(job.agent) + ': ' + job.brief,
+    ];
+  }
+  receive(job, p, response) {
+    const { answer, consult, issue } = response;
+    const owner = this.office.person(job.agent);
+    const report = text(response.report, 1000) || text(answer, 400);
+    const helper = job.consult;
+    if (helper) {
+      this.event(job, p.id, job.agent, text(answer, 6000), 'Reply');
+      this.note(p, job, 'I replied to ' + owner.name + '. ' + report);
+      delete job.consult;
+    }
+    if (issue?.message) {
+      this.flag(
+        job,
+        p.id,
+        text(issue.message),
+        issue.blocking === true,
+        'issue',
+        text(issue.topic, 100).toLowerCase(),
+      );
+      if (issue.blocking) {
+        job.report = report;
+        job.next = text(response.next, 500);
+        return;
+      }
+    }
+    if (helper) {
+      job.status = 'queued';
+      return;
+    }
+    job.report = report;
+    job.next = text(response.next, 500);
+    if (consult) {
+      const peer = this.office.state.people.find((a) => a.id === consult.id && !a.fired && a !== p);
+      const question = text(consult.question, 2000);
+      if (
+        !peer ||
+        !question ||
+        job.solo ||
+        job.thread.filter((e) => e.kind === 'Question').length >= 2
+      ) {
+        this.flag(job, p.id, 'I could not request further help. Please advise. ' + question, true);
+        return;
+      }
+      job.consult = { agent: peer.id, question };
+      this.event(job, p.id, peer.id, question, 'Question');
+      this.note(peer, job, p.name + ' asked me for input. ' + question);
+      job.status = 'queued';
+      return;
+    }
+    job.result = answer;
+    job.status = 'delivered';
+    job.completed = Date.now();
+    p.messages.push({ text: answer, time: job.completed, result: job.id });
+    const chief = this.office.chief();
+    if (chief && chief !== p) this.note(chief, job, p.name + ' reported back. ' + report);
+  }
+}

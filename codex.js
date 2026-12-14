@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 export const model = 'gpt-6.3-astra';
 const schema = fileURLToPath(new URL('./vp.schema.json', import.meta.url));
+const taskSchema = fileURLToPath(new URL('./task.schema.json', import.meta.url));
 
 // The desktop app adds Codex to its own PATH, but Explorer may not inherit it.
 export function findCodex() {
@@ -97,7 +98,7 @@ export async function ask(prompt, structured = false) {
     '-c',
     'model_reasoning_effort="high"',
   ];
-  if (structured) args.push('--output-schema', schema);
+  if (structured) args.push('--output-schema', structured === 'task' ? taskSchema : schema);
   const { out } = await run([...args, '-'], prompt);
   if (!out) throw Error('Codex returned no result. Retry the request.');
   if (!structured) return { answer: out };
@@ -105,5 +106,5 @@ export async function ask(prompt, structured = false) {
     const result = JSON.parse(out);
     if (result.answer?.trim()) return result;
   } catch {}
-  throw Error('The VP returned an incomplete response. Please retry.');
+  throw Error('The employee returned an incomplete response. Please retry.');
 }

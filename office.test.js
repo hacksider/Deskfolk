@@ -20,8 +20,8 @@ const hire = { name: 'Eli', role: 'Editor', trait: 'Patient', method: 'Check eve
 
 test('VP hires and delegates to a distinct analyst with a private context', async () => {
   const { state, office, prompts, vp, bsa } = setup(async (_, structured) =>
-    structured
-      ? { answer: 'Handing off', delegate: { id: bsa.id, brief: 'Write requirements' } }
+    structured === true
+      ? { answer: 'Handing off', plan: [{ id: bsa.id, brief: 'Write requirements', after: [] }] }
       : { answer: 'Scope' },
   );
   assert.equal(bsa.by, vp.name);
@@ -31,7 +31,7 @@ test('VP hires and delegates to a distinct analyst with a private context', asyn
   assert.equal(state.jobs[0].agent, bsa.id);
   assert.equal(state.jobs[0].source, vp.name);
   assert.equal(prompts[0].structured, true);
-  assert.equal(prompts[1].structured, false);
+  assert.equal(prompts[1].structured, 'task');
   assert.match(prompts[1].text, /acceptance criteria/);
   assert.doesNotMatch(prompts[1].text, /private business idea/);
   assert.equal(vp.messages.at(-1).link, state.jobs[0].id);
@@ -62,7 +62,7 @@ test('recommendations require approval, and profiles change actual instructions'
 test('revision starts a second delivery and an evidence-based VP review', async () => {
   const { state, office, prompts, bsa, vp } = setup();
   const task = office.start(bsa.id, 'task', 'Prepare a plan');
-  assert.throws(() => office.start(bsa.id, 'task', 'Another'), /already/);
+  assert.throws(() => office.start(bsa.id, 'chat', 'Another'), /already/);
   assert.throws(() => office.start(vp.id, 'review', '', bsa.id), /evidence/);
   await setImmediate();
   office.decide(task.id, false, 'Missing milestones');

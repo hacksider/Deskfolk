@@ -36,33 +36,36 @@
         }
       ]
     },
-    "delegate": {
-      "anyOf": [
-        {
-          "type": "null"
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "brief": {
-              "type": "string"
-            }
+    "plan": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
           },
-          "required": [
-            "id",
-            "brief"
-          ]
-        }
-      ]
+          "brief": {
+            "type": "string"
+          },
+          "after": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "brief",
+          "after"
+        ]
+      }
     }
   },
   "required": [
     "answer",
     "recommendation",
-    "delegate"
+    "plan"
   ]
 }
