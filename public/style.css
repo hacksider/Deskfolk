@@ -1262,6 +1262,27 @@ nav {
   overflow-wrap: anywhere;
   min-width: 0;
 }
+#batchRows label[hidden] {
+  display: none;
+}
+#batchRows textarea {
+  min-height: 78px;
+}
+#batchRows .line {
+  margin: 0;
+  color: var(--violet);
+}
+#batchRows {
+  counter-reset: assignment;
+}
+#batchRows .line b::after {
+  counter-increment: assignment;
+  content: ' ' counter(assignment);
+}
+.project-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .repo h3 {
   display: flex;
   align-items: center;

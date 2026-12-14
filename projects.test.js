@@ -59,6 +59,40 @@ const edit = {
   result,
 };
 
+test('a batch starts two independent Git assignments with separate project memory', async (t) => {
+  const { office, id, dev, vp, calls, replies, git } = fixture(t, 'read');
+  const other = fixture(t, 'read');
+  other.git('commit', '--allow-empty', '-m', 'Second project');
+  const second = office.projects.configure({ path: other.path, grants: { [vp.id]: 'read' } });
+  office.projects.saveNotes(id, 'Alpha notes');
+  office.projects.saveNotes(second, 'Beta notes');
+  replies.push({ result }, { result });
+  const jobs = office
+    .assignProjects([
+      { projectId: id, agent: dev.id, brief: 'Inspect Alpha' },
+      { projectId: second, agent: vp.id, brief: 'Inspect Beta' },
+    ])
+    .map((key) => office.board.task(key));
+  assert.ok(jobs.every((j) => j.status === 'working'));
+  assert.deepEqual(
+    calls.map((c) => c.format),
+    ['project', 'project'],
+  );
+  assert.match(calls[0].prompt, /Alpha notes/);
+  assert.doesNotMatch(calls[0].prompt, /Beta notes|Inspect Beta/);
+  assert.match(calls[1].prompt, /Beta notes/);
+  assert.doesNotMatch(calls[1].prompt, /Alpha notes|Inspect Alpha/);
+  await settle();
+  assert.deepEqual(
+    jobs.map((j) => j.status),
+    ['delivered', 'delivered'],
+  );
+  assert.deepEqual(
+    jobs.map((j) => j.git.base),
+    [git('rev-parse', 'HEAD'), other.git('rev-parse', 'HEAD')],
+  );
+});
+
 test('a project manager can transfer within the team without increasing project rights', async (t) => {
   const { office, id, replies, git } = fixture(t);
   const manager = office.hire({

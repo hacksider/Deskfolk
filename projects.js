@@ -213,6 +213,58 @@ export class Projects {
     this.get(id).grants[agent] = access;
     return access;
   }
+  createOfficeProject(value) {
+    const name = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+    if (!name || name.length > 80)
+      throw Error('Give each new project a name of up to 80 characters.');
+    if (this.items.some((p) => p.name.toLowerCase() === name.toLowerCase()))
+      throw Error('That project is already connected. Select it from the list.');
+    const project = {
+      kind: 'office',
+      name,
+      id: randomUUID(),
+      automatic: true,
+      grants: {},
+      blocked: [],
+    };
+    this.items.push(project);
+    return project;
+  }
+  saveNotes(id, notes) {
+    if (typeof notes !== 'string' || notes.length > 2000)
+      throw Error('Use up to 2,000 characters for project notes.');
+    this.get(id).notes = notes.trim();
+    this.office.save();
+  }
+  // Derive continuity from saved, accepted work. No separate model or summary job.
+  recall(job, person) {
+    const project = this.require(job.projectId, person.id);
+    const recent = this.office.state.jobs
+      .filter(
+        (j) =>
+          j.projectId === job.projectId &&
+          j.id !== job.id &&
+          j.type === 'task' &&
+          j.status === 'accepted' &&
+          !j.memoryOff &&
+          !j.git?.reversal &&
+          ((!j.solo && !job.solo) || j.agent === person.id),
+      )
+      .sort((a, b) => b.decided - a.decided)
+      .slice(0, 4)
+      .map((j) => ({
+        by: this.office.board.name(j.agent),
+        assignment: !j.previous && j.agent === person.id ? j.brief.slice(0, 300) : undefined,
+        report: j.report?.slice(0, 400),
+        next: j.next?.slice(0, 200),
+        decisions: j.thread
+          .filter((e) => e.kind === 'Decision')
+          .slice(-2)
+          .map((e) => e.message.slice(0, 180)),
+        commit: j.git?.commit?.slice(0, 12),
+      }));
+    return { notes: project.notes, recent };
+  }
   configure({
     id,
     path,
@@ -237,7 +289,10 @@ export class Projects {
         throw Error('Project already connected. Edit its permissions instead.');
       project = { ...info, id: randomUUID() };
     }
-    project.pushTarget = autoPush === true ? destination(project.path).fingerprint : undefined;
+    project.pushTarget =
+      project.kind !== 'office' && autoPush === true
+        ? destination(project.path).fingerprint
+        : undefined;
     if (!id) this.items.push(project);
     project.automatic = automatic === true;
     project.blocked = [...new Set(blocked)];

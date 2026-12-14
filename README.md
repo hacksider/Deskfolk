@@ -1,4 +1,4 @@
-# Deskfolk 2.9.0
+# Deskfolk 3.0.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -94,9 +94,19 @@ Open **Reports** for team progress, discussions, open issues, next steps and a d
 
 Employees have individual hobbies and can talk about headlines during simulated breaks. Select **Interactions → Coffee break** to pick a topic. Every 30 minutes the server requests the public BBC World and NASA RSS feeds without including office data. A news scene links to its source and date. Stories older than 72 hours drop out of rotation. Offline, hobbies and other local scenes still work. Social conversations use no model tokens and stay out of work prompts.
 
+## Assigning multiple projects
+
+Open **Projects → Assign projects**. Choose a connected Git repository, an existing office project or **New office project** for work without a repository. Give each one a brief and choose an employee or **Plan & delegate** for the VP. Use **Add another project** for up to 12 distinct projects, then **Start assignments**. Deskfolk checks the entire batch before starting work.
+
+Available employees can work in parallel. Each employee takes one assignment at a time, including VP planning requests. Queued assignments survive restarts. If active work is interrupted, check its status before retrying.
+
+Open **Memory & history** on a project to see its assignments and reports, save standing notes or **Assign more work**. Project records stay in your local office. On a new assignment, the model can receive that project's notes and excerpts from up to four recent accepted reports, including decisions and next steps. This recall skips reversed work and tasks excluded from learning. Solo reports stay with their authors. Recall uses no separate model call. Keep secrets out of notes.
+
+Remembering a Git report does not switch branches or merge code. Use a prerequisite to continue from a specific accepted change.
+
 ## Git projects
 
-1. Install Git and open **Projects → Connect project**. Enter the absolute path to a trusted local repository root with at least one commit. Connect a local clone for a hosted repository.
+1. Install Git and open **Projects → Connect Git**. Enter the absolute path to a trusted local repository root with at least one commit. Connect a local clone for a hosted repository.
 2. Access is automatic on connected projects, including existing projects after upgrade. Existing Read and Edit settings remain in force. Employees join when assigned or consulted. Under **Access → Access exceptions**, select **No access** to exclude someone or **Read only** to prevent edits. Only connect code you may share with OpenAI. Filenames and requested content are sent to the model. Deskfolk excludes common credential paths, symlinks, submodules, binary data and files larger than 512 KiB. This filtering cannot identify every secret.
 3. Choose **New task** to assign a specific employee. Use **Plan with VP** to let the VP choose assignees and specify read or edit work for each step. Direct assignments can create local branches by default. Use “read only” in a task brief for inspection. A consultant can inspect code but cannot commit on another employee’s task. Choose the project above the chat box to dictate or type one assignment. The VP plans and delegates. Other employees take a direct task. The selector resets after sending.
 4. Open **Tasks** to see the base commit, inspected files, results and **Review diff**. The app uses Git objects and a temporary index to create a local `deskfolk/<random-id>` branch. Commit messages omit the task brief. It leaves the current branch, staged changes and working files untouched. Management acceptance releases follow-ups without merging. Use **Copy branch** to review or integrate the result with your normal Git tools.

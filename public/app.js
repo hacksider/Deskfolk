@@ -125,6 +125,7 @@ function notify(message) {
   waiting = setTimeout(() => ($('#toast').textContent = ''), 4500);
 }
 function show(title, body, view) {
+  const scroll = dialog.open && view && view === drawer ? dialog.scrollTop : 0;
   drawer = view;
   dialog.innerHTML =
     '<div class="heading"><h2>' +
@@ -135,7 +136,7 @@ function show(title, body, view) {
     body +
     '<p id="error" role="alert"></p>';
   if (!dialog.open) dialog.showModal();
-  dialog.scrollTop = 0;
+  dialog.scrollTop = scroll;
   faces();
 }
 function card(p, profile = false) {
@@ -333,9 +334,11 @@ function renderChat() {
                       : m.result && getJob(m.result)?.type !== 'chat'
                         ? button('job', 'View work', 'arrow-up-right', m.result, 'link')
                         : '';
+          const linked = getJob(m.job || m.result || m.error || m.link);
+          const projectName = getProject(linked?.projectId)?.name || linked?.projectName;
           return (
             stamp +
-            `<div class="message ${m.sender ? 'mine' : ''}"><div class="bubble rich">${m.sender ? esc(m.text) : rich(m.text)}</div>
+            `<div class="message ${m.sender ? 'mine' : ''}">${projectName ? '<small>' + esc(projectName) + '</small>' : ''}<div class="bubble rich">${m.sender ? esc(m.text) : rich(m.text)}</div>
       ${m.result && !m.hire ? toolSummary(getJob(m.result)) : ''}
       ${action}${!m.hire && (m.result || m.error) && getJob(m.result || m.error)?.productivity ? button('productivity', 'View productivity', 'chart-column', m.result || m.error, 'link') : ''}<div class="meta">${m.sender && m.sender !== 'You' ? esc(m.sender) + ' · ' : ''}${time(m.time)}
       ${m.sender || m.error ? '' : `<button title="Read aloud" aria-label="Read aloud" data-action="speak" data-id="${i}">${icon('volume-2')}</button><button title="Copy message" aria-label="Copy message" data-action="copy" data-id="${i}">${icon('copy')}</button>`}</div></div>`
@@ -353,7 +356,7 @@ function renderChat() {
     accessible
       .map(
         (project) =>
-          `<option value="${project.id}" ${previous === project.id ? 'selected' : ''}>${p.kind === 'vp' ? 'Plan & delegate' : accessFor(project, selected) === 'auto' ? 'Auto access' : project.grants[selected] === 'edit' ? 'Edit task' : 'Read task'} · ${esc(project.name)}</option>`,
+          `<option value="${project.id}" ${previous === project.id ? 'selected' : ''}>${p.kind === 'vp' ? 'Plan & delegate' : project.kind === 'office' ? 'Office task' : accessFor(project, selected) === 'auto' ? 'Auto access' : project.grants[selected] === 'edit' ? 'Edit task' : 'Read task'} · ${esc(project.name)}</option>`,
       )
       .join('');
   history.dataset.agent = selected;
@@ -423,6 +426,8 @@ function render() {
     if (drawer === 'tasks' || drawer === 'reviews') listJobs(drawer);
     else if (drawer?.startsWith('job:')) jobDetails(drawer.slice(4));
     else if (drawer === 'team') teamList();
+    else if (drawer === 'projects') projectsList();
+    else if (drawer?.startsWith('memory:')) projectHistory(drawer.slice(7));
     else if (drawer === 'lessons') lessonBook();
     else if (drawer === 'reports') reports();
     else if (drawer === 'questions') inbox();
@@ -572,6 +577,17 @@ function organize() {
   });
 }
 function notebook(id) {
+  const assignments = projects().filter(
+    (p) =>
+      p.grants[id] &&
+      projectJobs(p.id).some(
+        (j) =>
+          j.agent === id ||
+          j.originalAgent === id ||
+          j.manager === id ||
+          j.thread?.some((e) => e.from === id),
+      ),
+  );
   const entries = taskJobs()
     .filter((j) => j.status === 'accepted')
     .flatMap((j) =>
@@ -584,7 +600,14 @@ function notebook(id) {
     );
   show(
     'Experience · ' + label(id),
-    '<p class="sub">Only this employee uses these personal notes on related assignments. Open the source task to manage reuse.</p>' +
+    (assignments.length
+      ? '<h3>Projects</h3><div class="row">' +
+        assignments
+          .map((p) => button('projectHistory', p.name, 'folder', p.id, 'outline'))
+          .join('') +
+        '</div><h3 class="sub">Personal reflections</h3>'
+      : '') +
+      '<p class="sub">Only this employee uses these personal notes on related assignments. Open the source task to manage reuse.</p>' +
       (entries.join('') || '<p>No reflections from accepted work yet.</p>') +
       button('profile', 'Profile', 'arrow-left', id, 'link'),
   );
@@ -700,16 +723,129 @@ function accessFor(project, id) {
   if (!id || !project || project.blocked?.includes(id)) return '';
   return project.grants[id] || (project.automatic ? 'auto' : '');
 }
+const projectJobs = (id) => state.jobs.filter((j) => j.projectId === id);
+const projectOwner = (id) =>
+  projectJobs(id).find(
+    (j) =>
+      j.source === 'You' &&
+      !j.previous &&
+      !j.requestFor &&
+      !['cancelled', 'retried'].includes(j.status),
+  );
+function projectHistory(id) {
+  const project = getProject(id);
+  if (!project) return projectsList();
+  const jobs = projectJobs(id);
+  show(
+    project.name,
+    `<p class="sub">${esc(project.path || 'Office project')} · ${jobs.length} ${jobs.length === 1 ? 'record' : 'records'}</p>
+    <div class="insight">${icon('book-open')}<div><b>Project memory</b><p class="project-notes">${esc(project.notes || 'Save standing goals, constraints or decisions for everyone assigned here.')}</p>${button('projectNotes', 'Edit notes', 'pencil', id, 'link')}</div></div>
+    <p class="sub">The team can recall these notes and up to four recent accepted reports. Private reflections stay with their authors.</p>
+    <div class="row">${button('projects', 'Projects', 'arrow-left', '', 'link')}${button('batch', 'Assign more work', 'plus', id, 'primary')}</div>
+    ${jobs.map((j) => `<button class="report-card" data-action="job" data-id="${j.id}">${face(person(j.agent))}<span><b>${esc(label(j.agent))} · ${esc(phase(j))}</b>${esc(summary(j))}<small>${today(j.time)} · ${j.type === 'chat' ? 'VP plan' : 'Task'}${j.memoryOff ? ' · Recall paused' : ''}</small>${j.report ? '<span>' + esc(j.report) + '</span>' : ''}${j.next ? '<small>Next · ' + esc(j.next) + '</small>' : ''}</span></button>`).join('')}`,
+    'memory:' + id,
+  );
+}
+function editNotes(id) {
+  const project = getProject(id);
+  show(
+    'Project memory',
+    `<form id="projectNotes"><label>Notes for ${esc(project.name)}<textarea name="notes" maxlength="2000" placeholder="Goals, constraints, decisions…">${esc(project.notes)}</textarea></label><p class="sub">Shared with employees working on this project. Leave blank to clear. Keep secrets out of notes.</p><div class="row">${button('projectHistory', 'Back', 'arrow-left', id, 'link')}<button class="primary">Save notes</button></div></form>`,
+  );
+  $('#projectNotes').onsubmit = submit(async ({ notes }) => {
+    await update({ action: 'projectNotes', id, notes });
+    projectHistory(id);
+  });
+}
+function batch(id) {
+  show(
+    'Assign projects',
+    `<form id="batch"><p class="sub">Give each project its own brief. Available employees work in parallel. Busy people take their next assignment when free.</p>
+    <div id="batchRows"></div><div class="row">${button('addProjectRow', 'Add another project', 'plus', '', 'outline')}<button class="primary">Start assignments</button></div></form>`,
+  );
+  addProjectRow(id);
+  $('#batch').onsubmit = submit(async () => {
+    const entries = [...$('#batchRows').children].map((row) => {
+      const who = row.querySelector('.assignee').value;
+      return {
+        projectId: row.querySelector('.projectChoice').value,
+        name: row.querySelector('input').value,
+        agent: who === 'plan' ? chief()?.id : who,
+        plan: who === 'plan',
+        brief: row.querySelector('textarea').value,
+      };
+    });
+    await update({ action: 'assignProjects', entries });
+    projectsList();
+  });
+}
+function addProjectRow(initial = '') {
+  const rows = $('#batchRows');
+  if (rows.children.length >= 12) return notify('Assign up to twelve projects at once.');
+  const row = document.createElement('section');
+  row.className = 'repo';
+  row.innerHTML = `<div class="line"><b>Assignment</b>${button('removeProjectRow', 'Remove', 'x', '', 'link')}</div>
+    <label>Project<select class="projectChoice"><option value="">New office project</option>${projects()
+      .map((p) => `<option value="${p.id}">${esc(p.name)} · ${esc(p.path || 'Office')}</option>`)
+      .join('')}</select></label>
+    <label>Project name<input required maxlength="80" placeholder="Name this project"></label>
+    <label>Assign to<select required class="assignee"></select></label>
+    <label>Brief<textarea required maxlength="12000" placeholder="What should this team deliver?"></textarea></label><small></small>`;
+  rows.append(row);
+  const select = row.querySelector('.projectChoice'),
+    input = row.querySelector('input'),
+    who = row.querySelector('.assignee');
+  select.value = initial || '';
+  select.onchange = () => {
+    const p = getProject(select.value),
+      prior = p && projectOwner(p.id);
+    input.disabled = !!p;
+    input.parentElement.hidden = !!p;
+    const available = live().filter((a) => !p || accessFor(p, a.id));
+    who.innerHTML =
+      (available.includes(chief())
+        ? '<option value="plan">Plan & delegate · ' + esc(chief().name) + '</option>'
+        : '') +
+      available
+        .map((a) => `<option value="${a.id}">${esc(a.name)} · ${esc(a.role)}</option>`)
+        .join('');
+    if (prior?.type === 'task' && available.some((a) => a.id === prior.agent))
+      who.value = prior.agent;
+    row.querySelector('small').textContent = !available.length
+      ? 'No eligible employees. Check project access.'
+      : !p || p.kind === 'office'
+        ? 'Office project · No repository access'
+        : p.pushTarget
+          ? 'Git · Push after review'
+          : 'Git · Local unless requested with /push';
+  };
+  select.onchange();
+  row.querySelector('button').onclick = () => {
+    if (rows.children.length > 1) row.remove();
+    else notify('Keep at least one assignment.');
+  };
+  if (rows.children.length > 1) select.focus();
+}
+function projectSummary(id) {
+  const jobs = projectJobs(id);
+  if (!jobs.length) return '';
+  const open = jobs.filter((j) =>
+    ['queued', 'waiting', 'working', 'blocked', 'delivered'].includes(j.status),
+  );
+  const latest = open[0] || jobs[0];
+  return `<p><b>${open.length} open</b> · ${esc(phase(latest))}<br>${esc(summary(latest))}</p>`;
+}
 function projectsList() {
   show(
-    'Git projects',
-    `<p class="sub">Connect a trusted local repository. Access activates on assignment. Prefix a project request with /push to publish reviewed work to origin.</p>
+    'Projects',
+    `<p class="sub">Assign several projects at once. Each keeps its own notes, history and work queue.</p>
+    <div class="row">${button('access', 'Connect Git', 'folder-git-2', '', 'outline')}${button('batch', 'Assign projects', 'plus', '', 'primary')}</div>
     ${projects()
       .map(
         (
           p,
-        ) => `<article class="repo"><h3>${icon('folder-git-2')}${esc(p.name)}</h3><small>${esc(p.path)}</small>
-      <p>${p.pushTarget ? 'Push after review' : 'Local by default'} · Current participants<br>${
+        ) => `<article class="repo"><h3>${icon(p.kind === 'office' ? 'folder' : 'folder-git-2')}${esc(p.name)}</h3><small>${esc(p.path || 'Office project')}</small>
+      <p>${p.kind === 'office' ? 'No repository' : p.pushTarget ? 'Push after review' : 'Local by default'} · Current participants<br>${
         live()
           .filter((a) => p.grants[a.id])
           .map(
@@ -720,11 +856,12 @@ function projectsList() {
           )
           .join('<br>') || 'None yet'
       }</p>
+      ${projectSummary(p.id)}
+      ${button('projectHistory', 'Memory & history', 'book-open', p.id, 'link')}
       <div class="row">${button('access', 'Access', 'settings-2', p.id, 'outline')}${accessFor(p, chief()?.id) ? button('planProject', 'Plan with VP', 'network', p.id, 'outline') : ''}
       ${live().some((a) => accessFor(p, a.id)) ? button('projectTask', 'New task', 'plus', p.id, 'primary') : ''}</div></article>`,
       )
-      .join('')}
-    <div class="row">${button('access', 'Connect project', 'plus', '', 'primary')}</div>`,
+      .join('')}`,
     'projects',
   );
 }
@@ -733,10 +870,11 @@ function permissionForm(id) {
   show(
     project ? 'Project access' : 'Connect project',
     `<form id="permissions">
-    ${project ? '<p class="sub">' + esc(project.path) + '</p>' : '<label>Local Git root<input name="path" required placeholder="F:\\git\\my-project" autocomplete="off"></label>'}
+    ${project ? '<p class="sub">' + esc(project.path || project.name) + '</p>' : '<label>Local Git root<input name="path" required placeholder="F:\\git\\my-project" autocomplete="off"></label>'}
+    <div ${project?.kind === 'office' ? 'hidden' : ''}>
     <p class="sub">Assigned employees can create task branches. Consultants can only read. No automatic merges.</p>
     <label>After management accepts a commit<select name="publish"><option value="local">Keep local unless requested with /push</option><option value="origin" ${project?.pushTarget ? 'selected' : ''}>Push new task branches to origin</option></select></label>
-    <details><summary>Access exceptions (optional)</summary>
+    </div><details><summary>Access exceptions (optional)</summary>
     ${live()
       .map(
         (
@@ -745,8 +883,12 @@ function permissionForm(id) {
       <select name="${p.id}" aria-label="Access for ${esc(p.name)}">${[
         ['auto', 'Automatic'],
         ['blocked', 'No access'],
-        ['read', 'Read only'],
-        ['edit', 'Edit'],
+        ...(project?.kind === 'office'
+          ? []
+          : [
+              ['read', 'Read only'],
+              ['edit', 'Edit'],
+            ]),
       ]
         .map(
           ([k, v]) =>
@@ -761,7 +903,7 @@ function permissionForm(id) {
         .join('')}</select></label>`,
       )
       .join('')}
-    </details><p class="sub">File names and requested code go to OpenAI through your ChatGPT login. Only connect code you’re authorized to share. Keep secrets out of committed files.</p>
+    </details><p class="sub">${project?.kind === 'office' ? 'Project notes and accepted reports are shared with assigned employees.' : 'File names and requested code go to OpenAI through your ChatGPT login. Only connect code you’re authorized to share. Keep secrets out of committed files.'}</p>
     <div class="row">${project ? button('disconnect', 'Disconnect', 'unlink', id, 'danger') : button('projects', 'Back', 'arrow-left')}<button class="primary">${project ? 'Save access' : 'Connect project'}</button></div></form>`,
   );
   $('#permissions').onsubmit = submit(async (d) => {
@@ -790,7 +932,7 @@ function planProject(id) {
   show(
     'Plan with ' + first(chief()),
     `<form id="planning"><label>Goal for ${esc(p.name)}<textarea name="brief" required maxlength="12000" placeholder="Have the team investigate, implement and review…"></textarea></label>
-    <p class="sub">Your VP can hire and assign up to five tasks. ${p.pushTarget ? 'Accepted changes push to origin.' : 'Prefix with /push to publish accepted commits on task branches.'}</p>
+    <p class="sub">Your VP can hire and assign up to five tasks. ${p.kind === 'office' ? 'This project has its own memory and no repository.' : p.pushTarget ? 'Accepted changes push to origin.' : 'Prefix with /push to publish accepted commits on task branches.'}</p>
     <div class="row"><button class="primary">Plan and delegate</button></div></form>`,
   );
   $('#planning').onsubmit = submit(async (d) => {
@@ -801,10 +943,10 @@ function planProject(id) {
 }
 function repositoryField(projectId) {
   if (!projects().length) return '';
-  return `<label>Git project<select name="projectId"><option value="">No project</option>${projects()
+  return `<label>Project<select name="projectId"><option value="">No project</option>${projects()
     .map(
       (p) =>
-        `<option value="${p.id}" ${projectId === p.id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.path)}</option>`,
+        `<option value="${p.id}" ${projectId === p.id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.path || 'Office')}</option>`,
     )
     .join('')}</select></label><small id="scope"></small>`;
 }
@@ -820,16 +962,18 @@ function chooseProject() {
     const permission = accessFor(project, f.elements.who.value);
     $('#scope').textContent = !project
       ? ''
-      : permission === 'auto'
-        ? 'Automatic access · ' +
-          (project.pushTarget
-            ? 'Push to origin after review.'
-            : 'Local branch by default. Use /push to publish.')
-        : permission === 'edit'
-          ? 'Edit access · Changes go to a new local branch.'
-          : permission === 'read'
-            ? 'Read access · Inspection and reporting only.'
-            : 'Grant employee access in Projects first.';
+      : project.kind === 'office'
+        ? 'Office project · No repository access'
+        : permission === 'auto'
+          ? 'Automatic access · ' +
+            (project.pushTarget
+              ? 'Push to origin after review.'
+              : 'Local branch by default. Use /push to publish.')
+          : permission === 'edit'
+            ? 'Edit access · Changes go to a new local branch.'
+            : permission === 'read'
+              ? 'Read access · Inspection and reporting only.'
+              : 'Grant employee access in Projects first.';
     for (const box of f.querySelectorAll('[name=depends]')) {
       const input = getJob(box.value);
       box.disabled = !!input.projectId && input.projectId !== select.value;
@@ -845,6 +989,16 @@ function gitStatus(j) {
   if (!j.projectId) return '';
   const project = getProject(j.projectId),
     g = j.git;
+  if (project?.kind === 'office')
+    return button(
+      'projectHistory',
+      project.name + ' · Memory & history',
+      'book-open',
+      project.id,
+      'link',
+    );
+  if (j.officeProject)
+    return '<small>' + esc(j.projectName) + ' · Disconnected office project</small>';
   return `<article class="repo"><h3>${icon('folder-git-2')}${esc(project?.name || g?.name || 'Disconnected project')} · ${j.permission === 'edit' ? 'Edit' : 'Read'}</h3>
     ${g ? `<small>Base commit ${esc(g.base.slice(0, 10))}</small>` : ''}
     ${g?.progress && j.status === 'working' ? '<p>' + esc(g.progress) + '</p>' : ''}
@@ -861,6 +1015,7 @@ function gitStatus(j) {
           ? '<p>No commit created.</p>'
           : ''
     }
+  ${project ? button('projectHistory', 'Memory & history', 'book-open', project.id, 'link') : ''}
   </article>`;
 }
 async function reviewDiff(id) {
@@ -1214,6 +1369,7 @@ function listJobs(view) {
         .join('') +
       (!jobs.length ? '<p>No ' + view + ' yet.</p>' : '') +
       '<div class="row">' +
+      (review ? '' : button('batch', 'Assign projects', 'folder', '', 'outline')) +
       button(
         review ? 'review' : 'assign',
         review ? 'New review' : 'New task',
@@ -1291,7 +1447,7 @@ function jobDetails(id) {
       ? button('retry', 'Retry', 'rotate-ccw', j.id, 'primary')
       : '';
   show(
-    review ? 'Performance review' : 'Task details',
+    review ? 'Performance review' : j.type === 'chat' ? 'VP plan' : 'Task details',
     '<div class="line"><b>' +
       esc(p.name) +
       '</b><span class="pill">' +
@@ -1456,6 +1612,18 @@ async function act(action, id) {
     case 'projects':
       projectsList();
       break;
+    case 'batch':
+      batch(id);
+      break;
+    case 'addProjectRow':
+      addProjectRow();
+      break;
+    case 'projectHistory':
+      projectHistory(id);
+      break;
+    case 'projectNotes':
+      editNotes(id);
+      break;
     case 'access':
       permissionForm(id);
       break;
@@ -1479,7 +1647,7 @@ async function act(action, id) {
     case 'disconnect':
       show(
         'Disconnect project?',
-        '<p>Access stops for all employees. Existing local branches and office history remain. Pending tasks will need to be cancelled.</p><div class="row">' +
+        '<p>Access stops for all employees. Project notes will be removed. Existing branches and task history remain. Pending tasks will need to be cancelled.</p><div class="row">' +
           button('access', 'Back', '', id) +
           button('disconnectProject', 'Disconnect', 'unlink', id, 'danger right') +
           '</div>',

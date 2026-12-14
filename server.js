@@ -64,6 +64,10 @@ function dispatch(d) {
       return;
     case 'configureProject':
       return office.projects.configure(d);
+    case 'assignProjects':
+      return office.assignProjects(d.entries);
+    case 'projectNotes':
+      return office.projects.saveNotes(d.id, d.notes);
     case 'push':
       return office.projects.push(d.id);
     case 'reverse':
@@ -186,7 +190,7 @@ const server = http.createServer(async (req, res) => {
     req.setEncoding('utf8');
     for await (const chunk of req) {
       body += chunk;
-      if (body.length > 50000) throw Error('Request too large.');
+      if (body.length > 180000) throw Error('Request too large.');
     }
     const data = JSON.parse(body);
     if (data.action === 'projectDiff')
