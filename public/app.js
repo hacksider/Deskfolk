@@ -567,6 +567,7 @@ function profile(id) {
       brand +
       ' · High</p><div class="row">' +
       button('fire', 'Fire', 'user-round-minus', id, 'danger') +
+      button('rename', 'Rename', 'pencil', id, 'outline') +
       (p !== chief() && chief()
         ? button('review', 'Evaluate', 'chart-no-axes-column', id, 'outline')
         : '') +
@@ -1396,6 +1397,19 @@ async function act(action, id) {
       break;
     case 'close':
       dialog.close();
+      break;
+    case 'rename':
+      show(
+        'Rename employee',
+        `<form id="rename"><label>Display name<input name="name" required maxlength="40" autocomplete="off" value="${esc(person(id).name)}"></label>
+        <p class="sub">Their role, work, memories and access stay the same. Earlier messages keep their original wording.</p>
+        <div class="row">${button('profile', 'Cancel', '', id, 'outline')}<button class="primary">Save name</button></div></form>`,
+      );
+      $('#rename input').select();
+      $('#rename').onsubmit = submit(async ({ name }) => {
+        await update({ action: 'rename', id, name });
+        profile(id);
+      });
       break;
     case 'profile':
       profile(id);

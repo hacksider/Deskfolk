@@ -75,9 +75,15 @@ const pauseLength = 5 * 60_000;
 const resting = (p) => p?.breakUntil > Date.now();
 
 // Keep straightforward chart requests usable even if Codex is offline.
-function requestedChart(brief) {
+function requestedChart(brief, name) {
+  for (const prefix of [name, name.split(' ')[0]]) {
+    if (brief.toLowerCase().startsWith(prefix.toLowerCase()) && /[, ]/.test(brief[prefix.length])) {
+      brief = brief.slice(prefix.length).replace(/^[, ]+/, '');
+      break;
+    }
+  }
   if (
-    !/^(?:mara[, ]+)?(?:please )?(?:(?:show|give|pull up|open|display|generate|send)(?: me)? )?(?:(?:the|my|our|team|team’s|team's|office|company|weekly|monthly|daily|employee|task) )*(?:stats|statistics|productivity|performance chart|performance metrics)\b/i.test(
+    !/^(?:please )?(?:(?:show|give|pull up|open|display|generate|send)(?: me)? )?(?:(?:the|my|our|team|team’s|team's|office|company|weekly|monthly|daily|employee|task) )*(?:stats|statistics|productivity|performance chart|performance metrics)\b/i.test(
       brief,
     )
   )
@@ -140,6 +146,22 @@ export class Office {
       this.resumeAfterBreak(vp);
     }
   }
+  employeeName(value, except, recruits = []) {
+    const name = field(value, 40).replace(/\s+/g, ' ');
+    check(name.toLowerCase() !== 'you', 'Choose a name distinct from the owner.');
+    check(
+      ![...active(this.state), ...recruits].some(
+        (p) => p !== except && p.name.toLowerCase() === name.toLowerCase(),
+      ),
+      'That name is already taken.',
+    );
+    return name;
+  }
+  rename(id, value) {
+    const person = this.person(id);
+    person.name = this.employeeName(value, person);
+    this.save();
+  }
   prepareHire(data, recruits = []) {
     let profile;
     const chief = this.chief();
@@ -160,12 +182,7 @@ export class Office {
         method: field(data.method, 480),
       };
     }
-    check(
-      ![...active(this.state), ...recruits].some(
-        (p) => p.name.toLowerCase() === profile.name.toLowerCase(),
-      ),
-      'That name is already taken.',
-    );
+    profile.name = this.employeeName(profile.name, null, recruits);
     return employee(
       profile,
       this.state.nextLook + recruits.length,
@@ -571,7 +588,7 @@ export class Office {
         if (mode === true)
           job.productivity = Object.hasOwn(periods, response.productivity)
             ? response.productivity
-            : requestedChart(job.brief);
+            : requestedChart(job.brief, p.name);
         p.messages.push(greeting(answer, { recommendation, result: job.id }));
         if (
           mode === true &&
@@ -588,7 +605,8 @@ export class Office {
         }
       }
     } catch (e) {
-      if (job.type === 'chat' && p.kind === 'vp') job.productivity = requestedChart(job.brief);
+      if (job.type === 'chat' && p.kind === 'vp')
+        job.productivity = requestedChart(job.brief, p.name);
       this.fail(job, e.message);
     }
     if (p.kind === 'vp' && job.type !== 'chat') this.trackTurn(p);

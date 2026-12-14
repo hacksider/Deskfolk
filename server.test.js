@@ -41,6 +41,7 @@ test(
     for (const path of [
       '/',
       '/app.js',
+      '/learning.js',
       '/interactions.js',
       '/productivity.js',
       '/floors.js',
@@ -86,12 +87,19 @@ test(
     assert.equal(simulated.breaks.at(-1).source, 'simulated');
     assert.equal(simulated.breaks.at(-1).lines.length, 3);
     assert.equal(simulated.jobs.length, 0);
+    const vp = result.people[0].id;
+    assert.equal((await send({ action: 'rename', id: vp, name: 'ROBIN' })).status, 400);
+    await send({ action: 'rename', id: vp, name: 'Lia Reyes' });
+    await send({ action: 'rename', id: result.id, name: 'Alex' });
     await send({ action: 'quiet', quiet: true });
     await send({ action: 'hiring', enabled: false });
     await stop();
     await boot();
     const saved = await (await fetch(base + '/state')).json();
-    assert.equal(saved.people[2].name, 'Robin');
+    assert.equal(saved.people[2].name, 'Alex');
+    assert.equal(saved.people[0].name, 'Lia Reyes');
+    assert.equal(saved.people[0].id, vp);
+    assert.equal(saved.people[0].kind, 'vp');
     assert.deepEqual(saved.breaks, simulated.breaks);
     assert.equal(saved.quiet, true);
     assert.equal(saved.requireApproval, true);

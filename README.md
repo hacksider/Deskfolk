@@ -1,4 +1,4 @@
-# Deskfolk 2.1.0
+# Deskfolk 2.2.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -44,6 +44,8 @@ Each delivered version counts once. Acceptances and revision requests count when
 ## Interaction history
 
 Click an employee at their desk or on their team card to open **Interactions**. Conversations appear newest first, with each exchange in speaking order. Use **Work** for assignments, questions, replies, reports, issues and feedback. Select a task heading to see the original work. **Chat** opens your direct conversation with that employee.
+
+Use the three dots next to an employee’s name and choose **Rename** to change anyone’s display name, including the VP. History, experience, assignments and access stay with the same person. Existing messages retain their original wording.
 
 **Fun** is simulated locally. **Office banter** randomly picks a short scene for available teammates at startup, when someone joins, and occasionally while the office tab is visible. Regular scenes are spaced at least 30 minutes apart. Disable them in Settings.
 

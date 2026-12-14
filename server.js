@@ -69,6 +69,8 @@ function dispatch(d) {
       return office.hire(d).id;
     case 'fire':
       return office.fire(d.id);
+    case 'rename':
+      return office.rename(d.id, d.name);
     case 'start':
       return office.start(d.agent, d.type, d.brief, d.subject, 'You', null, {
         depends: d.depends,
