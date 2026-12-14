@@ -1,4 +1,5 @@
 import { interactions } from '/interactions.js';
+import { contributions, tips } from '/learning.js';
 import { rooms } from './floors.js';
 import { periods, productivity, scopedTasks } from './productivity.js';
 import { marked } from '/marked.js';
@@ -465,7 +466,11 @@ function currentSafe() {
 function teamList() {
   show(
     'Team floors',
-    `<button class="report-card" data-action="lessons">${icon('book-open')}<span><b>Team lessons</b><small>${taskJobs().filter((j) => j.status === 'accepted' && j.learn && j.lesson).length} active · Learn from accepted work</small></span><span class="right">${icon('chevron-right')}</span></button>` +
+    `<button class="report-card" data-action="lessons">${icon('book-open')}<span><b>Team lessons</b><small>${
+      taskJobs()
+        .filter((j) => j.status === 'accepted' && j.learn)
+        .flatMap(tips).length
+    } active · Learn from accepted work</small></span><span class="right">${icon('chevron-right')}</span></button>` +
       (chief()
         ? `<div class="organize"><div><b>${esc(chief().name)}</b><small>Manages team placement</small></div>${button('organize', 'Organize floors', 'panels-top-left', '', 'outline')}</div>`
         : '') +
@@ -508,6 +513,24 @@ function organize() {
     choose(vp.id);
   });
 }
+function notebook(id) {
+  const entries = taskJobs()
+    .filter((j) => j.status === 'accepted')
+    .flatMap((j) =>
+      contributions(j)
+        .filter((n) => n.from === id && n.reflection)
+        .map(
+          (n) =>
+            `<button class="report-card" data-action="job" data-id="${j.id}">${icon('book-open')}<span><b>${j.memoryOff ? 'Paused' : today(j.decided)} · ${j.agent === id ? 'Own work' : 'Helped ' + esc(label(j.agent))}</b>${esc(n.reflection)}<small>${esc(summary(j))}</small></span></button>`,
+        ),
+    );
+  show(
+    'Experience · ' + label(id),
+    '<p class="sub">Only this employee uses these personal notes on related assignments. Open the source task to manage reuse.</p>' +
+      (entries.join('') || '<p>No reflections from accepted work yet.</p>') +
+      button('profile', 'Profile', 'arrow-left', id, 'link'),
+  );
+}
 function profile(id) {
   const p = person(id);
   show(
@@ -535,6 +558,7 @@ function profile(id) {
         ? button('review', 'Evaluate', 'chart-no-axes-column', id, 'outline')
         : '') +
       button('select', 'History', 'history', id, 'outline') +
+      button('notebook', 'Experience', 'book-open', id, 'outline') +
       button('chat', 'Chat', 'message-circle', id, 'primary') +
       '</div>',
   );
@@ -1079,15 +1103,17 @@ function lessonScope(j) {
 }
 function lessonBook() {
   const jobs = taskJobs()
-    .filter((j) => j.status === 'accepted' && j.lesson)
+    .filter((j) => j.status === 'accepted' && tips(j).length)
     .sort((a, b) => b.decided - a.decided);
   show(
     'Team lessons',
     '<p class="sub">Lessons come from accepted work. Open a task to turn reuse on or off. Matching happens locally. Relevant lessons are included in future work requests.</p>' +
       (jobs
-        .map(
-          (j) =>
-            `<button class="report-card" data-action="job" data-id="${j.id}">${face(person(j.agent))}<span><b>${esc(label(j.agent))} · ${j.learn ? 'Active' : 'Off'}</b><small>${lessonScope(j)}</small>${esc(j.lesson)}</span></button>`,
+        .flatMap((j) =>
+          tips(j).map(
+            (n) =>
+              `<button class="report-card" data-action="job" data-id="${j.id}">${face(person(n.from))}<span><b>${esc(label(n.from))} · ${j.learn ? 'Active' : 'Off'}</b><small>${lessonScope(j)}</small>${esc(n.lesson)}</span></button>`,
+          ),
         )
         .join('') ||
         '<div class="insight">' +
@@ -1101,13 +1127,26 @@ function lessonBook() {
   );
 }
 function lessonDetails(j) {
-  if (!j.lesson || !['accepted', 'delivered'].includes(j.status)) return '';
+  if (j.seating || j.type !== 'task' || !['accepted', 'delivered'].includes(j.status)) return '';
   const delivered = j.status === 'delivered';
-  const title = delivered ? 'Suggested lesson' : j.learn ? 'Lesson in use' : 'Lesson reuse off';
-  return `<div class="insight">${icon('book-open')}<div><b>${title}</b><p>${esc(j.lesson)}</p>
+  const personal = contributions(j)
+    .filter((n) => n.reflection)
+    .map((n) => `<p><b>${esc(label(n.from))}</b> · ${esc(n.reflection)}</p>`)
+    .join('');
+  const memory = `<div class="insight">${icon('history')}<div><b>Personal experience${j.memoryOff ? ' · Paused' : ''}</b>${personal}
+    <small>Acceptance remembers who worked together. Each reflection stays with its author.</small>
+    ${delivered ? '' : button(j.memoryOff ? 'resumeMemory' : 'pauseMemory', j.memoryOff ? 'Resume experience' : 'Pause experience', '', j.id, 'link')}</div></div>`;
+  if (!tips(j).length) return memory;
+  const title = delivered ? 'Suggested lessons' : j.learn ? 'Lessons in use' : 'Lesson reuse off';
+  return (
+    memory +
+    `<div class="insight">${icon('book-open')}<div><b>${title}</b>${tips(j)
+      .map((n) => `<p><b>${esc(label(n.from))}</b> · ${esc(n.lesson)}</p>`)
+      .join('')}
   <small>Reuse · ${lessonScope(j)}</small>
   ${delivered ? '' : '<div class="row">' + button(j.learn ? 'disableLesson' : 'enableLesson', j.learn ? 'Stop using' : 'Use lesson', '', j.id, 'outline') + button('lessons', 'Team lessons', 'book-open', '', 'link') + '</div>'}
-  </div></div>`;
+  </div></div>`
+  );
 }
 function jobDetails(id) {
   const j = getJob(id),
@@ -1116,7 +1155,7 @@ function jobDetails(id) {
   const controls =
     j.status === 'delivered'
       ? (p.fired ? '' : button('revise', 'Request revision', 'pencil', id, 'outline')) +
-        (j.lesson
+        (tips(j).length
           ? button('accept', 'Accept only', '', id, 'outline') +
             button('acceptLearn', 'Accept & learn', 'book-open', id, 'primary')
           : button('accept', 'Accept', 'check', id, 'primary'))
@@ -1393,6 +1432,13 @@ async function act(action, id) {
       if (dialog.open) jobDetails(job);
       break;
     }
+    case 'notebook':
+      notebook(id);
+      break;
+    case 'pauseMemory':
+    case 'resumeMemory':
+      await update({ action: 'memory', id, enabled: action === 'resumeMemory' });
+      break;
     case 'lessons':
       lessonBook();
       break;

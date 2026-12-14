@@ -16,6 +16,7 @@ const { version } = JSON.parse(readFileSync('package.json'));
 const files = {
   '/': 'public/index.html',
   '/app.js': 'public/app.js',
+  '/learning.js': 'learning.js',
   '/interactions.js': 'public/interactions.js',
   '/productivity.js': 'public/productivity.js',
   '/floors.js': 'public/floors.js',
@@ -81,6 +82,8 @@ function dispatch(d) {
       return office.board.cancel(d.id);
     case 'learning':
       return office.setLearning(d.id, d.enabled);
+    case 'memory':
+      return office.setMemory(d.id, d.enabled);
     case 'accept':
     case 'revise':
       return office.decide(d.id, d.action === 'accept', d.feedback, d.learn);

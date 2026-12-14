@@ -53,6 +53,7 @@
               "type": "string"
             },
             "lesson": { "type": ["string", "null"] },
+            "reflection": { "type": ["string", "null"] },
             "report": {
               "type": "string"
             },
@@ -103,7 +104,7 @@
               ]
             }
           },
-          "required": ["answer", "lesson", "report", "next", "issue", "consult"]
+          "required": ["answer", "lesson", "reflection", "report", "next", "issue", "consult"]
         }
       ]
     }

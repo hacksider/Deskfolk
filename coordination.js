@@ -2,6 +2,11 @@
 // The current speaker holds a single employee slot only while Codex is running.
 const text = (value, max = 1500) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 const unique = (values) => Array.from(new Set(values));
+function takeaways(response) {
+  const short = (s) =>
+    typeof s === 'string' && s.trim().length <= 200 ? s.trim() || undefined : undefined;
+  return { lesson: short(response.lesson), reflection: short(response.reflection) };
+}
 export const worker = (job) => job.consult?.agent || job.agent;
 export const pending = (job) =>
   ['waiting', 'queued', 'working', 'blocked', 'failed'].includes(job.status);
@@ -220,7 +225,7 @@ export class TaskBoard {
       !job.solo && !job.consult && job.thread.filter((e) => e.kind === 'Question').length < 2;
     return [
       'This is tracked work. Return answer (the actual work or useful progress), report (one or two concrete first-person sentences on what you accomplished or found), next (specific next step), issue and consult. Use null for unused fields. Speak naturally in your own voice. No invented interactions. Never include private chat or evaluation details in shared content.',
-      'On final delivery, propose one reusable lesson in at most 200 characters. Name the situation and a practical check or technique learned from this work. Omit names, code, private details, task text, credentials and project identifiers. Return lesson null when nothing useful was learned or the work is incomplete.',
+      'On final delivery or a completed consultation reply, reflect on what the exchange, approved inputs, feedback or a resolved problem taught you. In reflection, give yourself a concrete adjustment for next time. In lesson, suggest a distinct transferable technique for teammates to review. At most 200 characters each. Omit names, code, private details, task text, credentials and project identifiers. Return null for each without real evidence or while waiting for help. Never quote private memory in team outputs.',
       'Surface concrete problems in issue {topic,message,blocking}. Use a short stable topic slug and reuse the exact topic for an existing concern. Describe impact and a practical remedy. Set blocking true only if you cannot finish without an owner decision or missing input. Otherwise complete useful work and flag the risk. Leave issue null for previously reported problems unless escalating or adding new evidence.',
       job.consult
         ? 'You are helping ' +
@@ -271,6 +276,8 @@ export class TaskBoard {
     const helper = job.consult;
     if (helper) {
       this.event(job, p.id, job.agent, text(answer, 6000), 'Reply');
+      if (!issue?.blocking && !job.seating && text(answer))
+        Object.assign(job.thread.at(-1), takeaways(response));
       this.note(p, job, 'I replied to ' + owner.name + '. ' + report);
       delete job.consult;
     }
@@ -315,8 +322,7 @@ export class TaskBoard {
       return;
     }
     job.result = answer;
-    if (!job.seating && typeof response.lesson === 'string' && response.lesson.trim().length <= 200)
-      job.lesson = response.lesson.trim() || undefined;
+    if (!job.seating) Object.assign(job, takeaways(response));
     job.status = 'delivered';
     job.completed = Date.now();
     p.messages.push({ text: answer, time: job.completed, result: job.id });

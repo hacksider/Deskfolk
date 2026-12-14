@@ -1,4 +1,4 @@
-# Deskfolk 1.9.0
+# Deskfolk 2.0.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -59,7 +59,9 @@ Each run uses an ephemeral working directory, read-only sandbox and disabled she
 
 ## Learning from employees
 
-Employees can suggest a short reusable technique with a finished assignment. In **Tasks**, read the suggestion and choose **Accept & learn** to use it on similar work, or **Accept only** to approve the delivery without sharing the suggestion. **Team → Team lessons** shows each suggestion from accepted tasks. Open its source to stop or resume reuse. Turning a lesson off keeps the original record.
+On accepted work, employees remember who answered their questions, assigned them work or used their handoffs. The author and each consultant can record a private reflection about what they learned from each other or from solving a problem. **Profile → Experience** shows the employee’s reflections. Future related assignments can include two of their own reflections and up to three past collaboration patterns. **Pause experience** on a task disables its reflections and collaboration patterns while retaining the record.
+
+Authors and consultants can also suggest reusable techniques. In **Tasks**, review all suggestions and choose **Accept & learn** to enable them together or **Accept only** to keep suggestions off. Both choices enable personal experience. **Team → Team lessons** credits individual contributors. Open the source task to stop or resume sharing separately from personal experience.
 
 Deskfolk matches words in related assignments locally. Mara considers how many similar tasks each employee has completed successfully. A related work request can include up to three enabled lessons and up to two earlier revision notes for that same employee. General office lessons stay separate from Git projects. Project lessons stay within the matching project and require current access. Lessons from independent work are personal. Review suggestions before sharing and keep private details out of them.
 

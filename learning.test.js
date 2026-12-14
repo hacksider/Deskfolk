@@ -98,12 +98,12 @@ test('project lessons cannot cross grants or move to office chat, and related ma
   delete grants[peer.id];
   assert.throws(() => office.prompt(scoped, peer), /access/);
 });
-test('consultants and partial deliveries cannot publish a lesson', async () => {
+test('participants learn privately and can share techniques from both sides of a consultation', async () => {
   const { state, office, author, peer } = setup();
   const replies = [
     { answer: 'Question', lesson: 'Premature', consult: { id: peer.id, question: 'Thoughts?' } },
-    { answer: 'Yes', lesson: 'An aside' },
-    { answer: 'Final', lesson: tip },
+    { answer: 'Yes', lesson: 'Check contrast', reflection: 'Show an example in my reply' },
+    { answer: 'Final', lesson: tip, reflection: 'Ask about focus order earlier' },
   ];
   office.ask = async () => replies.shift();
   const job = office.start(author.id, 'task', task.brief);
@@ -111,4 +111,61 @@ test('consultants and partial deliveries cannot publish a lesson', async () => {
   assert.equal(job.lesson, tip);
   assert.equal(state.jobs.length, 1);
   assert.equal(job.status, 'delivered');
+  assert.deepEqual(experience(state, task, peer).reflections, []);
+  office.decide(job.id, true);
+  assert.deepEqual(experience(state, task, peer).lessons, []);
+  const saved = structuredClone(state);
+  const restored = new Office(saved, () => {}, null);
+  assert.deepEqual(experience(saved, task, author).reflections, ['Ask about focus order earlier']);
+  assert.deepEqual(experience(saved, task, peer).reflections, ['Show an example in my reply']);
+  assert.doesNotMatch(restored.prompt(task, author), /Show an example in my reply/);
+  assert.equal(experience(saved, task, peer).collaborators[0].name, author.name);
+  assert.equal(experience(saved, task, author).collaborators[0].name, peer.name);
+  restored.setLearning(job.id, true);
+  assert.deepEqual(experience(saved, task, author).lessons, [tip, 'Check contrast']);
+  assert.ok(restored.prompt(task, peer).includes(tip));
+  restored.setMemory(job.id, false);
+  assert.deepEqual(experience(saved, task, peer).reflections, []);
+  assert.deepEqual(experience(saved, task, author).collaborators, []);
+  assert.ok(restored.prompt(task, peer).includes(tip));
+  restored.setLearning(job.id, false);
+  assert.deepEqual(experience(saved, task, author).lessons, []);
+  assert.equal(replies.length, 0);
+});
+
+test('handoffs and delegation are reciprocal and scoped to current grants and accepted tasks', () => {
+  const { state, author, peer, vp } = setup();
+  const grants = { [author.id]: 'edit', [peer.id]: 'read', [vp.id]: 'read' };
+  state.projects.push({ id: 'example', grants });
+  const source = {
+    ...task,
+    projectId: 'example',
+    id: 'source',
+    agent: peer.id,
+    status: 'accepted',
+  };
+  const next = {
+    ...source,
+    id: 'next',
+    agent: author.id,
+    manager: vp.id,
+    depends: ['source'],
+    reflection: 'Timebox checks',
+  };
+  state.jobs.push(source, next);
+  const scoped = { ...task, projectId: 'example' };
+  const peers = (p) => experience(state, scoped, p).collaborators.map((c) => c.name);
+  assert.deepEqual(peers(author), [vp.name, peer.name]);
+  assert.deepEqual(peers(vp), [author.name]);
+  assert.deepEqual(peers(peer), [author.name]);
+  assert.deepEqual(experience(state, task, author).reflections, []);
+  assert.deepEqual(experience(state, { ...scoped, solo: true }, author).collaborators, []);
+  assert.deepEqual(
+    experience(state, { ...scoped, brief: 'Prepare invoices' }, author).reflections,
+    [],
+  );
+  delete grants[peer.id];
+  assert.deepEqual(peers(author), [vp.name]);
+  next.status = 'cancelled';
+  assert.deepEqual(peers(author), []);
 });
