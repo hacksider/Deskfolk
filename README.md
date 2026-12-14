@@ -1,4 +1,4 @@
-# Deskfolk 2.3.0
+# Deskfolk 2.4.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -23,7 +23,7 @@ From a terminal, run `npm ci` and `npm start`. Run `npm test` to exercise the wo
 - **Who should I hire?** requests advice only. Turn off **VP can hire** in Settings to require approval of future hires. Task workers, reviews and social conversations cannot hire anyone.
 - **Theo Park** is the Business Systems Analyst Mara hired when the office opened. He works through requirements, edge cases, and acceptance criteria.
 - Click a desk to chat. The microphone puts a transcript in the message box. Edit and send it. Browser dictation needs microphone permission and a supported speech service, which may process audio online. On Windows, focus the message box and use **Win + H** as a fallback. Settings includes language and spoken replies.
-- Use **Assign task** for tracked work. Open **Tasks** to download the delivered Markdown, accept it, or request a revision. A revision creates a follow-up assignment. Chat alone creates a task only when the VP delegates.
+- Use **Assign task** for tracked work. Management reviews each delivery automatically. The team manager or VP accepts it or requests specific changes. For the VP’s own work or in the absence of management, an eligible colleague acts as lead. A sole eligible employee performs a self-check. Open **Tasks** for the rationale and delivery. After two automatic revisions, continued failure stops the task and appears in Reports. Interrupted reviews offer a retry. Each check uses an office request, including a bounded work sample and Git diff when available. Chat alone creates a task only when the VP delegates.
 - **Reviews** lets the VP evaluate another employee using up to five deliveries and your feedback. The VP initiates a review after a revision request or three accepted tasks since the last review. Reviews provide advice. Only you can fire an agent.
 - Use **Team** to open a profile, evaluate or fire an agent. A replacement VP or analyst becomes available under **Hire agent** if the role is vacant.
 
@@ -39,7 +39,7 @@ Click **Productivity** next to **Hire agent** for the entire office, even when M
 
 Ask Mara in chat or by dictation, “How productive were we this week? Show me our stats.” Her answer includes a link to the live chart. It opens automatically when her chat is still in view. Mara sees general tasks and the Git projects she can access. Select a project in her chat to narrow the report. The owner’s button can show any project.
 
-Each delivered version counts once. Acceptances and revision requests count when you make the decision. Approval rate divides acceptances by all decisions, with a dash until the first decision. Current workload includes older tasks still open. Chats, reviews and coffee breaks do not count as deliveries. Counts measure output volume, without weighting task size or difficulty.
+Each delivered version counts once. Acceptances and revision requests count on the decision date. Approval rate divides acceptances by all decisions, with a dash until the first decision. Current workload includes older tasks still open. Chats, reviews and coffee breaks do not count as deliveries. Counts measure output volume, without weighting task size or difficulty.
 
 ## Interaction history
 
@@ -63,7 +63,7 @@ Each run uses an ephemeral working directory, read-only sandbox and disabled she
 
 On accepted work, employees remember who answered their questions, assigned them work or used their handoffs. The author and each consultant can record a private reflection about what they learned from each other or from solving a problem. **Profile → Experience** shows the employee’s reflections. Future related assignments can include two of their own reflections and up to three past collaboration patterns. **Pause experience** on a task disables its reflections and collaboration patterns while retaining the record.
 
-Authors and consultants can also suggest reusable techniques. In **Tasks**, review all suggestions and choose **Accept & learn** to enable them together or **Accept only** to keep suggestions off. Both choices enable personal experience. **Team → Team lessons** credits individual contributors. Open the source task to stop or resume sharing separately from personal experience.
+Authors and consultants can also suggest reusable techniques. The reviewer can enable suitable suggestions on acceptance. Personal experience is enabled automatically. **Team → Team lessons** credits individual contributors. Open the source task to stop or resume sharing separately from personal experience.
 
 Deskfolk matches words in related assignments locally. Mara considers how many similar tasks each employee has completed successfully. A related work request can include up to three enabled lessons and up to two earlier revision notes for that same employee. General office lessons stay separate from Git projects. Project lessons stay within the matching project and require current access. Lessons from independent work are personal. Review suggestions before sharing and keep private details out of them.
 
@@ -75,7 +75,7 @@ Mara sees the current assignment counts when she plans. She favors available spe
 
 After three VP work turns within 15 minutes, Deskfolk reserves a five-minute break. A task response, consultation reply or performance review counts as one turn. While Mara rests, new task work, consultation requests and automatic reviews wait. Her card shows **On break** and her conversation shows the return time. Direct chat, planning and owner-requested reviews remain available. The server saves the return time and resumes queued work automatically, including after a restart.
 
-Give Mara a project in chat. Try “Ask Theo to define a pickup time rule. Draft an announcement once I approve the rule. In parallel, write a list of launch risks.” Mara can assign up to five tasks per plan. A task runs when its employee is available and you have accepted each prerequisite. Independent work runs in parallel across employees. Revisions update waiting tasks to use the revised delivery.
+Give Mara a project in chat. Try “Ask Theo to define a pickup time rule. Draft an announcement once the rule is approved. In parallel, write a list of launch risks.” Mara can assign up to five tasks per plan. A task runs when its employee is available and management has accepted each prerequisite. Independent work runs in parallel across employees. Revisions update waiting tasks to use the revised delivery.
 
 For direct assignments, choose **Assign task** and optionally select up to ten **Prerequisites**. The default lets an employee ask teammates for help. A colleague gets the brief, task discussion and approved inputs, then answers in their own role. The original employee resumes with that reply. Each task allows up to two questions, each adding a colleague response and a follow-up model call. **Independent work only** disables these questions. Include needed context in the brief.
 

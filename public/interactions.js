@@ -51,11 +51,11 @@ export function interactions(state, id, filter = 'all') {
             )?.id;
         add(task.agent, recipient || null, task.report, task.completed || task.time, 'Report');
       }
-      if (task.decided)
+      if (task.decided && task.status !== 'cancelled')
         add(
-          null,
+          task.decisionBy || null,
           task.agent,
-          task.feedback || 'Accepted the delivery.',
+          task.feedback || task.decisionNote || 'Accepted the delivery.',
           task.decided,
           task.feedback ? 'Revision' : 'Approval',
         );

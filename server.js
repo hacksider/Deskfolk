@@ -80,6 +80,12 @@ function dispatch(d) {
       }).id;
     case 'resolve':
       return office.board.resolve(d.id, d.index, d.answer);
+    case 'retryReview': {
+      const job = office.board.task(d.id);
+      if (!job.reviewError || job.status !== 'delivered') throw Error('No interrupted review.');
+      delete job.reviewError;
+      return office.schedule();
+    }
     case 'cancel':
       return office.board.cancel(d.id);
     case 'learning':
@@ -188,7 +194,7 @@ server.on('error', async (err) => {
 server.listen(port, '127.0.0.1', () => {
   file = officeFile();
   state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : newOffice();
-  office = new Office(state, save, ask);
+  office = new Office(state, save, ask, { managed: true });
   office.lounge.automatic();
   save();
   refresh();

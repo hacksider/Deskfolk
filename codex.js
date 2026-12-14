@@ -10,6 +10,7 @@ const schema = fileURLToPath(new URL('./vp.schema.json', import.meta.url));
 const seatingSchema = fileURLToPath(new URL('./seating.schema.json', import.meta.url));
 const taskSchema = fileURLToPath(new URL('./task.schema.json', import.meta.url));
 const projectSchema = fileURLToPath(new URL('./project.schema.json', import.meta.url));
+const decisionSchema = fileURLToPath(new URL('./decision.schema.json', import.meta.url));
 const reader = fileURLToPath(new URL('./skill-reader.mjs', import.meta.url));
 
 // The desktop app adds Codex to its own PATH, but Explorer may not inherit it.
@@ -141,13 +142,15 @@ export function employeeArgs(structured) {
   if (structured)
     args.push(
       '--output-schema',
-      structured === 'project'
-        ? projectSchema
-        : structured === 'task'
-          ? taskSchema
-          : structured === 'seating'
-            ? seatingSchema
-            : schema,
+      structured === 'decision'
+        ? decisionSchema
+        : structured === 'project'
+          ? projectSchema
+          : structured === 'task'
+            ? taskSchema
+            : structured === 'seating'
+              ? seatingSchema
+              : schema,
     );
   return [...args, '-'];
 }

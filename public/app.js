@@ -94,13 +94,16 @@ const chief = () => live().find((p) => p.kind === 'vp');
 const current = () => person(selected);
 const getJob = (id) => state.jobs.find((j) => j.id === id);
 const working = (p) =>
-  state.jobs.find((j) => (j.consult?.agent || j.agent) === p.id && j.status === 'working');
+  state.jobs.find(
+    (j) =>
+      j.reviewing === p.id || ((j.consult?.agent || j.agent) === p.id && j.status === 'working'),
+  );
 const resultNames = {
   blocked: 'Blocked',
   queued: 'Queued',
-  waiting: 'Waiting on approval',
+  waiting: 'Waiting for prerequisites',
   cancelled: 'Cancelled',
-  delivered: 'Awaiting approval',
+  delivered: 'Queued for manager review',
   done: 'Completed',
   working: 'Working',
   revision: 'Revision requested',
@@ -871,17 +874,21 @@ const summary = (j) => {
   return title.length > 125 ? title.slice(0, 122) + '…' : title;
 };
 const phase = (j) =>
-  j.status === 'queued' && onBreak(person(j.consult?.agent || j.agent))
-    ? 'Queued until ' + time(person(j.consult?.agent || j.agent).breakUntil)
-    : j.consult && ['working', 'queued'].includes(j.status)
-      ? 'Asking ' + first(person(j.consult.agent))
-      : resultNames[j.status];
+  j.reviewError
+    ? 'Review interrupted'
+    : j.reviewing
+      ? 'In review with ' + label(j.reviewing)
+      : j.status === 'queued' && onBreak(person(j.consult?.agent || j.agent))
+        ? 'Queued until ' + time(person(j.consult?.agent || j.agent).breakUntil)
+        : j.consult && ['working', 'queued'].includes(j.status)
+          ? 'Asking ' + first(person(j.consult.agent))
+          : resultNames[j.status];
 function inputs() {
   const options = taskJobs().filter(
     (j) => !['revision', 'cancelled', 'retried'].includes(j.status),
   );
   return `<label>Work style<select name="mode"><option value="auto">Consult teammates when helpful</option><option value="solo">Independent work only</option></select></label>
-  ${options.length ? `<details class="requirements"><summary>Prerequisites (optional)</summary><small>Starts after you accept all selected deliveries.</small><div>${options.map((j) => `<label><input type="checkbox" name="depends" value="${j.id}"><span>${esc(summary(j))}<small>${esc(label(j.agent))} · ${esc(phase(j))}</small></span></label>`).join('')}</div></details>` : ''}`;
+  ${options.length ? `<details class="requirements"><summary>Prerequisites (optional)</summary><small>Starts automatically after management accepts the selected deliveries.</small><div>${options.map((j) => `<label><input type="checkbox" name="depends" value="${j.id}"><span>${esc(summary(j))}<small>${esc(label(j.agent))} · ${esc(phase(j))}</small></span></label>`).join('')}</div></details>` : ''}`;
 }
 function activity(j) {
   if (j.type !== 'task') return '';
@@ -948,7 +955,7 @@ function dashboard() {
   const note = blocked
     ? 'I’d start with the blocked or failed tasks. Open Reports to see what needs a decision.'
     : awaiting
-      ? 'You have work ready to review. Accepting a delivery can release the next assignment.'
+      ? 'Management is reviewing deliveries. Accepted work releases dependent tasks automatically.'
       : inProgress
         ? 'Work is in the queue or underway. I’ll count each delivery when it arrives.'
         : !tasks.length
@@ -1134,7 +1141,7 @@ function listJobs(view) {
   }
   show(
     review ? 'Reviews' : 'Tasks',
-    `<p class="sub">${review ? 'Your VP starts an evaluation after a revision request or three accepted tasks. You can also request a review after any delivery.' : 'Track assignments, read deliveries and send feedback.'}</p>` +
+    `<p class="sub">${review ? 'Your VP starts an evaluation after a revision request or three accepted tasks. You can also request a review after any delivery.' : 'Managers review deliveries and request changes automatically.'}</p>` +
       jobs
         .map(
           (j) =>
@@ -1180,7 +1187,7 @@ function lessonBook() {
         .join('') ||
         '<div class="insight">' +
           icon('book-open') +
-          '<p>When an employee suggests a useful technique, choose <b>Accept &amp; learn</b> on their delivery to save it here.</p></div>') +
+          '<p>Techniques appear here after management accepts a delivery.</p></div>') +
       '<div class="row">' +
       button('team', 'Team floors', 'layers', '', 'outline') +
       button('tasks', 'View tasks', 'clipboard-list', '', 'primary') +
@@ -1214,16 +1221,11 @@ function jobDetails(id) {
   const j = getJob(id),
     p = person(j.agent),
     review = j.type === 'review';
-  const controls =
-    j.status === 'delivered'
-      ? (p.fired ? '' : button('revise', 'Request revision', 'pencil', id, 'outline')) +
-        (tips(j).length
-          ? button('accept', 'Accept only', '', id, 'outline') +
-            button('acceptLearn', 'Accept & learn', 'book-open', id, 'primary')
-          : button('accept', 'Accept', 'check', id, 'primary'))
-      : j.status === 'failed' && !p.fired
-        ? button('retry', 'Retry', 'rotate-ccw', j.id, 'primary')
-        : '';
+  const controls = j.reviewError
+    ? button('retryReview', 'Retry review', 'rotate-ccw', id, 'primary')
+    : j.status === 'failed' && !p.fired
+      ? button('retry', 'Retry', 'rotate-ccw', j.id, 'primary')
+      : '';
   show(
     review ? 'Performance review' : 'Task details',
     '<div class="line"><b>' +
@@ -1241,6 +1243,18 @@ function jobDetails(id) {
       '</p>' +
       gitStatus(j) +
       toolSummary(j) +
+      (j.decisionBy
+        ? '<div class="insight">' +
+          icon('clipboard-check') +
+          '<p><b>' +
+          esc(label(j.decisionBy)) +
+          ' · ' +
+          esc(phase(j)) +
+          '</b><br>' +
+          esc(j.decisionNote) +
+          '</p></div>'
+        : '') +
+      (j.reviewError ? '<p class="alert">' + esc(j.reviewError) + '</p>' : '') +
       activity(j) +
       (j.result
         ? '<div class="rich">' +
@@ -1504,6 +1518,9 @@ async function act(action, id) {
       break;
     case 'job':
       jobDetails(id);
+      break;
+    case 'retryReview':
+      await update({ action, id });
       break;
     case 'retry': {
       const job = await update({ action, id });

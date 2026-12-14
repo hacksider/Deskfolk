@@ -130,7 +130,12 @@ export class TaskBoard {
   resolve(id, index, answer) {
     const job = this.task(id);
     const issue = job.issues[index];
-    if (!issue || issue.resolved || issue.kind === 'failure' || job.status === 'cancelled')
+    if (
+      !issue ||
+      issue.resolved ||
+      issue.kind === 'failure' ||
+      (job.status === 'cancelled' && issue.kind !== 'quality')
+    )
       throw Error('That issue is no longer open for feedback.');
     const decision = text(answer, 3000);
     if (!decision) throw Error('Add your decision or the missing information.');

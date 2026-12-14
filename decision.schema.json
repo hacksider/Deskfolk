@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "answer": { "type": "string" },
+    "accept": { "type": "boolean" },
+    "shareLessons": { "type": "boolean" }
+  },
+  "required": ["answer", "accept", "shareLessons"]
+}

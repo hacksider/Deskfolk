@@ -5,6 +5,7 @@ import { briefing, periods } from './public/productivity.js';
 import { defaultTeam } from './public/floors.js';
 import { experience, tips } from './learning.js';
 import { randomUUID } from 'node:crypto';
+import { dispatchReviews } from './deliveries.js';
 
 const greeting = (text, extra = {}) => ({ text, time: Date.now(), ...extra });
 const toolPolicy = [
@@ -95,20 +96,23 @@ function requestedChart(brief, name) {
 }
 
 export class Office {
-  constructor(state, save, ask) {
+  constructor(state, save, ask, { managed = false } = {}) {
     this.state = state;
     this.save = save;
     this.ask = ask;
+    this.managed = managed;
     for (const p of state.people) p.team ??= defaultTeam(p);
     this.projects = new Projects(this);
     this.board = new TaskBoard(this);
     this.lounge = new Lounge(this);
     if (this.chief()?.breakUntil) this.resumeAfterBreak(this.chief());
     for (const job of state.jobs) {
+      delete job.reviewing;
       if (job.status === 'working')
         this.fail(job, 'The server restarted before this finished. Retry when ready.');
     }
-    if (state.jobs.some((j) => j.status === 'queued' || j.status === 'waiting')) this.schedule();
+    if (managed || state.jobs.some((j) => j.status === 'queued' || j.status === 'waiting'))
+      this.schedule();
   }
   person(id) {
     const p = active(this.state).find((p) => p.id === id);
@@ -119,7 +123,9 @@ export class Office {
     return active(this.state).find((p) => p.kind === 'vp');
   }
   busy(p) {
-    return this.state.jobs.some((j) => worker(j) === p.id && j.status === 'working');
+    return this.state.jobs.some(
+      (j) => j.reviewing === p.id || (worker(j) === p.id && j.status === 'working'),
+    );
   }
   resumeAfterBreak(vp) {
     clearTimeout(this.breakTimer);
@@ -365,6 +371,7 @@ export class Office {
     }
     if (type === 'task') {
       job.previous = options.previous;
+      if (job.previous) job.rework = (this.board.task(job.previous).rework || 0) + 1;
       if (options.seating) job.seating = true;
       this.board.init(job, { ...options, depends: this.board.validate(options.depends) });
       for (const id of job.depends) {
@@ -387,6 +394,7 @@ export class Office {
     return job;
   }
   schedule() {
+    if (this.managed) dispatchReviews(this);
     // Oldest ready work wins each free slot. Waiting jobs never occupy a slot.
     const runs = [];
     for (const job of [...this.state.jobs].reverse()) {
@@ -649,7 +657,7 @@ export class Office {
   decide(id, accept, feedback, learn = false) {
     const job = this.state.jobs.find((j) => j.id === id);
     check(
-      job?.type === 'task' && job.status === 'delivered',
+      job?.type === 'task' && job.status === 'delivered' && !job.reviewing,
       'This task is no longer awaiting feedback.',
     );
     const p = accept ? null : this.person(job.agent);
