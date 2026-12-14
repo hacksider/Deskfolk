@@ -1,4 +1,4 @@
-# Deskfolk 3.1.0
+# Deskfolk 3.1.1
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -109,6 +109,10 @@ Open **Memory & history** on a project to see its assignments and reports, save 
 Remembering a Git report does not switch branches or merge code. Use a prerequisite to continue from a specific accepted change.
 
 ## Git projects
+
+When you name one connected repository in a task or a message to your VP, Deskfolk matches its name automatically. Spaces, hyphens, and case can vary. For a single-word name, include a cue such as “project” or “repo”. Choose **No project** to opt out. If several names match, select the intended project. A VP plan inherits the selected repository, including work for new hires. Your explicit read-only and exclusion settings still apply.
+
+Automatic access includes editing on implementation assignments. Deskfolk restores active Git grants when the office reopens and when you save access settings. A review or consultation stays read-only. Employees submit file edits through Deskfolk's Git interface even though the model's own shell is read-only.
 
 1. Install Git and open **Projects → Connect Git**. Enter the absolute path to a trusted local repository root with at least one commit. Connect a local clone for a hosted repository.
 2. Access is automatic on connected projects, including existing projects after upgrade. Existing Read and Edit settings remain in force. Employees join when assigned or consulted. Under **Access → Access exceptions**, select **No access** to exclude someone or **Read only** to prevent edits. Only connect code you may share with OpenAI. Filenames and requested content are sent to the model. Deskfolk excludes common credential paths, symlinks, submodules, binary data and files larger than 512 KiB. This filtering cannot identify every secret.

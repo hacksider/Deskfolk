@@ -190,13 +190,68 @@ export class Projects {
     if (!project) throw Error('Unknown project.');
     return project;
   }
+  // Infer scope only from the owner's request, never from a model's output, notes or repository files.
+  match(brief) {
+    const words = (value) =>
+      String(value)
+        .normalize('NFKC')
+        .toLowerCase()
+        .match(/[\p{L}\p{N}]+/gu) || [];
+    const request = ' ' + words(brief).join(' ') + ' ';
+    const matches = this.items.filter((p) => {
+      if (!p.name) return false;
+      const name = words(p.name);
+      if (!name.length || !request.includes(' ' + name.join(' ') + ' ')) return false;
+      return (
+        name.length > 1 ||
+        /\b(git|project|repo|repository|codebase|implement|commit|fix|refactor)\b/i.test(brief)
+      );
+    });
+    if (!matches.length) return;
+    if (matches.length > 1)
+      throw Error('Several projects match. Select one project or use Assign projects.');
+    const [project] = matches;
+    if (project.kind !== 'office' && project.automatic) return project.id;
+  }
+  // Saving exceptions rebuilds the grant map. Restore only the people actually involved in work.
+  restoreAccess(project) {
+    if (!project.automatic || project.kind === 'office') return;
+    const active = new Set(this.office.state.people.filter((p) => !p.fired).map((p) => p.id));
+    for (const job of this.office.state.jobs) {
+      if (job.projectId !== project.id || ['cancelled', 'retried', 'revision'].includes(job.status))
+        continue;
+      for (const id of [
+        job.agent,
+        job.manager,
+        job.requestedBy,
+        job.consult?.agent,
+        job.accountable,
+        job.reviewing,
+        job.reviewLead,
+        job.reviewHelp?.to,
+      ]) {
+        if (active.has(id) && this.eligible(project.id, id) === 'auto') project.grants[id] = 'auto';
+      }
+      if (
+        job.permissionSource === 'access' &&
+        !job.git?.commit &&
+        !job.consult &&
+        ['waiting', 'queued', 'failed', 'blocked'].includes(job.status)
+      ) {
+        const mode = this.eligible(project.id, job.agent);
+        if (mode) job.permission = mode === 'read' ? 'read' : 'edit';
+      }
+    }
+  }
   allowed(id, agent) {
-    return !id || !!this.items.find((p) => p.id === id && p.grants[agent]);
+    return (
+      !id || !!this.items.find((p) => p.id === id && !p.blocked?.includes(agent) && p.grants[agent])
+    );
   }
   require(id, agent) {
     const project = this.get(id);
     this.office.person(agent);
-    if (!project.grants[agent])
+    if (!this.allowed(id, agent))
       throw Error('Project access is missing or revoked. Update permissions in Projects.');
     return project;
   }
@@ -301,6 +356,7 @@ export class Projects {
         if (mode === 'auto' && !access[agent]) access[agent] = 'auto';
     for (const agent of blocked) delete access[agent];
     project.grants = access;
+    this.restoreAccess(project);
     this.office.save();
     return project.id;
   }
@@ -483,7 +539,7 @@ export class Projects {
       'Respond using the project schema. To investigate, set result=null, edits=[], and request read entries {path, line:1} using exact listed paths (up to eight each round). For long files request later starting lines. Optional filter narrows the path list by substring. Use "" for no filter. Read the relevant source before making changes. Prefer a single batch of reads.',
       'To finish, return result with the task response, read=[] and filter="". Cite files, verification limits and risks. If you need another employee or hit a blocker, return result with consult or issue and edits=[]. Never claim a push, merge or test execution.',
       edit
-        ? 'You may implement the requested work. Return all edits together with the final result. Each edit {path,find,replace} replaces one exact unique string from an already-read file. Preserve formatting. For new text files use find="" and supply the entire body as replace. Deskfolk validates and commits changes on a new local branch. Add appropriate tests in the project where possible.'
+        ? 'EDIT access is active through Deskfolk. Your shell is intentionally read-only. Use the edits array to create or modify project files, even in a new repository with no source yet. Return all edits together with the final result. Each edit {path,find,replace} replaces one exact unique string from an already-read file. Preserve formatting. For new text files use find="" and supply the entire body as replace. Deskfolk validates and commits changes on a new local branch. Add appropriate tests. Report any unexecuted tests as verification limits. Never claim they passed.'
         : 'Read only. Return edits=[] and provide specific findings.',
     ].join('\n');
     for (let turn = 1; turn <= 8; turn++) {

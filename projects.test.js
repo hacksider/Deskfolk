@@ -93,6 +93,90 @@ test('a batch starts two independent Git assignments with separate project memor
   );
 });
 
+test('a named repository in owner chat gives the entire VP plan automatic project access', async (t) => {
+  const { office, id, vp, dev, state, replies, calls, git } = fixture(t);
+  office.projects.configure({ id, automatic: true });
+  office.projects.get(id).name = 'Sample-App';
+  replies.push(
+    {
+      answer: 'Delegating',
+      plan: [{ id: dev.id, brief: 'Fix sum', permission: 'edit', after: [] }],
+    },
+    read,
+    edit,
+  );
+  const plan = office.start(vp.id, 'chat', 'Please finish the sample app.');
+  await settle();
+  assert.equal(plan.projectId, id);
+  const j = state.jobs[0];
+  assert.equal(j.permission, 'edit');
+  assert.equal(j.projectId, id);
+  assert.equal(j.status, 'delivered', j.error);
+  assert.equal(git('show', j.git.commit + ':sum.cjs'), 'module.exports = (a,b)=>a+b;');
+  assert.match(calls[1].prompt, /EDIT access is active/);
+  assert.equal(office.projects.get(id).grants[dev.id], 'auto');
+  assert.equal(git('branch', '--show-current'), 'main');
+});
+
+test('switching explicit grants back to automatic restores existing work, including after restart', async (t) => {
+  const { office, id, vp, dev, state, replies, start } = fixture(t, 'read');
+  dev.breakUntil = Date.now() + 60000;
+  const fix = start(),
+    review = office.start(dev.id, 'task', 'Review sum', null, 'You', null, { projectId: id });
+  assert.equal(fix.permission, 'read');
+  office.projects.configure({ id, automatic: true });
+  assert.equal(fix.permission, 'edit');
+  assert.equal(review.permission, 'read');
+  assert.equal(office.projects.allowed(id, dev.id), true);
+  assert.equal(office.projects.allowed(id, vp.id), false);
+  const copy = structuredClone(state);
+  copy.projects[0].grants = {};
+  delete copy.people[1].breakUntil;
+  replies.push(read, edit, { result });
+  new Office(copy, () => {}, office.ask);
+  await settle();
+  assert.equal(copy.projects[0].grants[dev.id], 'auto');
+  assert.ok(copy.jobs[1].git.commit);
+  assert.equal(copy.jobs[0].permission, 'read');
+  assert.equal(copy.jobs[0].status, 'delivered');
+});
+
+test('an exception save during a Git turn keeps automatic contributors active', async (t) => {
+  const { office, id, dev, replies, start } = fixture(t);
+  replies.push(read, edit);
+  const job = start();
+  office.projects.configure({ id, automatic: true });
+  await settle();
+  assert.equal(job.status, 'delivered', job.error);
+  assert.equal(office.projects.get(id).grants[dev.id], 'auto');
+  assert.ok(job.git.commit);
+});
+
+test('name matching fails closed for ambiguous names and honors opt-outs, exclusions and review limits', async (t) => {
+  const { office, id, dev, replies } = fixture(t);
+  office.projects.configure({ id, automatic: true });
+  office.projects.get(id).name = 'Sample-App';
+  office.projects.createOfficeProject('Other Studio');
+  assert.throws(
+    () => office.start(dev.id, 'task', 'Fix Sample App and Other Studio'),
+    /Several projects/,
+  );
+  assert.equal(office.projects.match('Review Sample Appendix'), undefined);
+  replies.push({ answer: 'General task' });
+  const general = office.start(dev.id, 'task', 'Explain Sample App', null, 'You', null, {
+    noProject: true,
+  });
+  await settle();
+  assert.equal(general.projectId, undefined);
+  replies.push({ result });
+  const review = office.start(dev.id, 'task', 'Review sample_app');
+  await settle();
+  assert.equal(review.permission, 'read');
+  office.projects.configure({ id, automatic: true, blocked: [dev.id] });
+  assert.throws(() => office.start(dev.id, 'task', 'Fix Sample App'), /blocked/);
+  assert.equal(office.projects.allowed(id, dev.id), false);
+});
+
 test('a project manager can transfer within the team without increasing project rights', async (t) => {
   const { office, id, replies, git } = fixture(t);
   const manager = office.hire({

@@ -352,7 +352,11 @@ function renderChat() {
   const previous = history.dataset.agent === selected ? destination.value : '';
   const accessible = projects().filter((project) => accessFor(project, selected));
   destination.innerHTML =
-    '<option value="">Chat · No project</option>' +
+    (p?.kind === 'vp' && accessible.some((x) => x.kind !== 'office' && x.automatic)
+      ? '<option value="">Auto · Match Git project by name</option><option value="none" ' +
+        (previous === 'none' ? 'selected' : '') +
+        '>Chat · No project</option>'
+      : '<option value="">Chat · No project</option>') +
     accessible
       .map(
         (project) =>
@@ -860,14 +864,20 @@ function projectsList() {
         (
           p,
         ) => `<article class="repo"><h3>${icon(p.kind === 'office' ? 'folder' : 'folder-git-2')}${esc(p.name)}</h3><small>${esc(p.path || 'Office project')}</small>
-      <p>${p.kind === 'office' ? 'No repository' : p.pushTarget ? 'Push after review' : 'Local by default'} · Current participants<br>${
+      <p>${p.kind === 'office' ? 'No repository' : p.pushTarget ? 'Push after review' : 'Local by default'} · ${p.automatic && p.kind !== 'office' ? 'Automatic Git access' : 'Current participants'}<br>${
         live()
-          .filter((a) => p.grants[a.id])
+          .filter((a) => p.grants[a.id] || (p.kind !== 'office' && accessFor(p, a.id)))
           .map(
             (a) =>
               esc(a.name) +
               ' · ' +
-              (p.grants[a.id] === 'auto' ? 'Auto' : p.grants[a.id] === 'edit' ? 'Edit' : 'Read'),
+              (accessFor(p, a.id) === 'auto'
+                ? p.kind === 'office'
+                  ? 'Auto'
+                  : 'Auto · Edit on implementation'
+                : p.grants[a.id] === 'edit'
+                  ? 'Edit'
+                  : 'Read'),
           )
           .join('<br>') || 'None yet'
       }</p>
@@ -958,7 +968,7 @@ function planProject(id) {
 }
 function repositoryField(projectId) {
   if (!projects().length) return '';
-  return `<label>Project<select name="projectId"><option value="">No project</option>${projects()
+  return `<label>Project<select name="projectId">${projects().some((p) => p.kind !== 'office' && p.automatic) ? '<option value="">Auto · Match Git project by name</option>' : ''}<option value="none">No project</option>${projects()
     .map(
       (p) =>
         `<option value="${p.id}" ${projectId === p.id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.path || 'Office')}</option>`,
@@ -976,7 +986,9 @@ function chooseProject() {
       f.elements.who.value = [...f.elements.who.options].find((o) => !o.disabled)?.value || '';
     const permission = accessFor(project, f.elements.who.value);
     $('#scope').textContent = !project
-      ? ''
+      ? select.value === ''
+        ? 'Name one connected repository in the brief to use its Git permissions.'
+        : ''
       : project.kind === 'office'
         ? 'Office project · No repository access'
         : permission === 'auto'
@@ -1082,7 +1094,8 @@ function assign(id, review = false, projectId = '') {
       agent: review ? chief().id : d.who,
       subject: review ? d.who : null,
       brief: d.brief,
-      projectId: d.projectId || undefined,
+      projectId: d.projectId === 'none' ? undefined : d.projectId || undefined,
+      noProject: d.projectId === 'none',
       solo: d.mode === 'solo',
       depends: new FormData($('#assignment')).getAll('depends'),
     });
@@ -1619,8 +1632,17 @@ async function send(text, projectId, advice = false) {
   stopVoice();
   const agent = selected;
   if (panel !== 'chat') setPanel('chat');
-  const type = projectId && current().kind !== 'vp' ? 'task' : 'chat';
-  await update({ action: 'start', type, agent, brief: text, projectId, advice });
+  const noProject = projectId === 'none';
+  const type = projectId && !noProject && current().kind !== 'vp' ? 'task' : 'chat';
+  await update({
+    action: 'start',
+    type,
+    agent,
+    brief: text,
+    projectId: noProject ? undefined : projectId,
+    noProject,
+    advice,
+  });
   if (selected === agent && projectId) $('#destination').value = '';
   if (selected === agent && draft.value === text) {
     draft.value = '';

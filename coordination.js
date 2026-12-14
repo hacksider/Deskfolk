@@ -445,6 +445,8 @@ export class TaskBoard {
       if (job.projectId) this.office.projects.activate(job.projectId, recipient.id);
       job.assignedBy = job.manager || job.requestedBy;
       job.originalAgent = p.id;
+      // A handoff must not lift the original assignee's read ceiling on a later refresh.
+      if (job.permission === 'read') delete job.permissionSource;
       job.accountable = p.id;
       job.agent = recipient.id;
       job.manager = p.id;

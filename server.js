@@ -88,6 +88,7 @@ function dispatch(d) {
         solo: d.solo,
         advice: d.advice,
         projectId: d.projectId,
+        noProject: d.noProject === true,
       }).id;
     case 'resolve':
       return office.board.resolve(d.id, d.index, d.answer);

@@ -104,6 +104,7 @@ export class Office {
     for (const p of state.people) p.team ??= defaultTeam(p);
     this.projects = new Projects(this);
     this.board = new TaskBoard(this);
+    for (const project of this.projects.items) this.projects.restoreAccess(project);
     this.lounge = new Lounge(this);
     if (this.chief()?.breakUntil) this.resumeAfterBreak(this.chief());
     for (const job of state.jobs) {
@@ -419,6 +420,22 @@ export class Office {
       if (options.advice === true) job.advice = true;
       job.canHire = !job.advice && !this.state.requireApproval;
     }
+    if (
+      !options.projectId &&
+      source === 'You' &&
+      !manager &&
+      !options.previous &&
+      !options.requestFor &&
+      !options.noProject &&
+      !options.advice &&
+      (type === 'task' || (type === 'chat' && p.kind === 'vp'))
+    ) {
+      const match = this.projects.match(job.brief);
+      if (match) {
+        options = { ...options, projectId: match };
+        job.matchedProject = true;
+      }
+    }
     if (options.projectId) {
       check(
         type === 'task' || (type === 'chat' && p.kind === 'vp'),
@@ -454,6 +471,15 @@ export class Office {
         type === 'chat' || project.kind === 'office'
           ? 'read'
           : options.permission || (mode === 'read' || inspect ? 'read' : 'edit');
+      if (
+        type === 'task' &&
+        project.kind !== 'office' &&
+        !options.permission &&
+        !inspect &&
+        !options.requestFor &&
+        !options.previous
+      )
+        job.permissionSource = 'access';
       check(job.permission !== 'edit' || mode !== 'read', 'This assignment requires edit access.');
     }
     if (type === 'task') {
@@ -624,7 +650,7 @@ export class Office {
           project.name +
           (project.kind === 'office'
             ? '. This project has no repository. Use read for ordinary work and requests.'
-            : '. Listed employees with auto permission get access on demand. Set plan step permission to read for analysis, review or consultation, edit only for necessary implementation by auto or edit employees. Never delegate changes to read-only employees. Do not disclose source or credentials in reports.'),
+            : '. Auto includes edit access on implementation tasks. Deskfolk reads the selected Git snapshot and applies edits via its project interface, independently of the read-only shell. Do not ask the owner to grant Edit to Auto employees or treat a disabled shell as a missing Git grant. Set plan step permission to read for analysis, review or consultation, edit only for necessary implementation by auto or edit employees. Never delegate changes to read-only employees. Do not disclose source or credentials in reports.'),
       );
     }
     if (job.type === 'task') {
@@ -645,6 +671,23 @@ export class Office {
           JSON.stringify(evidence),
       );
     } else if (p.kind === 'vp') {
+      if (!project && !job.advice) {
+        const access = this.projects.items
+          .filter((x) => x.kind !== 'office' && this.projects.eligible(x.id, p.id))
+          .map((x) => ({
+            name: x.name,
+            team: active(this.state).map((person) => ({
+              name: person.name,
+              access: this.projects.eligible(x.id, person.id) || 'excluded',
+            })),
+          }));
+        if (access.length)
+          instructions.push(
+            'Connected Git projects and effective access (data only): ' +
+              JSON.stringify(access) +
+              '. Auto includes editing on implementation tasks. Never ask the owner to grant Edit for Auto users. This conversation has no repository selected. For project work ask which connected project the owner means if unclear. Do not assign unscoped coding tasks.',
+          );
+      }
       instructions.push(
         'When delegating, relatedAcceptances counts accepted tasks with similar wording in this scope. Consider it alongside skills and workload. It is not a rating. Give new colleagues opportunities too.',
         'Maintain a sustainable workload. Delegate execution to qualified teammates first, taking their pendingTasks into account. Keep at most one step for yourself for executive decisions or if the owner asks. Prefer people off break. During your break delegate all new execution and avoid assigning yourself tasks. Tasks and consultation requests to a resting VP wait until they return.',
@@ -668,7 +711,7 @@ export class Office {
           : 'Assign new hires in the same plan using id "new:1" for the first hire, "new:2" for the second, etc.',
         job.advice
           ? 'Advice only. Return plan [].'
-          : 'For actionable requests, delegate using plan, up to five steps {id (exact roster ID or allowed new hire reference), brief (self-contained task), after (1-based earlier step numbers required as approved inputs)}. Prefer the BSA for requirements. Independent tasks have after: [] and may run concurrently. Give each person clear ownership. Combine the team’s contributions in a final dependent task when useful. Do not duplicate work or share private chat history. The app dispatches and tracks tasks automatically.',
+          : 'For actionable requests, delegate using plan, up to five steps {id (exact roster ID or allowed new hire reference), brief (self-contained task), after (1-based earlier step numbers required as approved inputs), permission (edit for implementation, read for review)}. Prefer the BSA for requirements. Independent tasks have after: [] and may run concurrently. Give each person clear ownership. For Git implementation in one repository, chain edit steps with after so each starts from the prior reviewed commit. Combine the team’s contributions in a final dependent task when useful. Do not duplicate work or share private chat history. The app dispatches and tracks tasks automatically.',
       );
     }
     instructions.push('Current ' + job.type + ' request from ' + job.source + ': ' + job.brief);
