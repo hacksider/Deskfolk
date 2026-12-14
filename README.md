@@ -1,46 +1,77 @@
 # Deskfolk 4.0.1
 
-**Give Mara a project. She’ll put a team on it.** Run a little pixel office on your PC where AI employees plan, build, review and remember their work. The cat has no deadlines.
+**You’re the CEO. Your first customer is at the door.** There’s one bike left in the shop and two people just booked it. Click Mara’s desk, grab the mic, and give your VP her first assignment.
 
-[Get started](#start-on-windows) · [The simulation](#what-happens-when-you-give-mara-a-task) · [Learning](#how-the-team-learns) · [Git](#where-did-the-commits-go) · [Field guide](docs/guide.md)
+[Start on Windows](#start-on-windows) · [Meet your team](#your-first-day-as-ceo) · [See the numbers](#your-friday-briefing) · [How learning works](#how-the-team-learns) · [Git publishing](#where-did-the-commits-go) · [Field guide](docs/guide.md)
 
-![Six sample employees at desks in a sunny garden office, with Miso asleep below the desks](docs/images/office.png)
+![Deskfolk’s CEO view with a six-person pixel office, team cards, and Mara reporting a double-booking fix in chat](docs/images/ceo-desk.png)
 
-*Sample floor rendered with Deskfolk’s own sprites. Your first two hires are Mara Reyes, VP, and Theo Park, Business Systems Analyst. You decide who gets the other desks.*
+*The Bike Club is a fictional company. These screenshots use sample conversations and activity in the real Deskfolk interface. Your office starts with Mara Reyes, VP, and Theo Park, Business Systems Analyst.*
 
-## Start on Windows
+## Your first day as CEO
 
-Clone or download and extract the [source](https://github.com/hacksider/Deskfolk). Pick one double-click option.
+**9:15 AM · Give Mara the problem**
 
-| I want to… | Open | What happens |
-| --- | --- | --- |
-| Run this copy | **Start Deskfolk.bat** | Opens [your office](http://127.0.0.1:4376) from this folder. Needs Node.js 22.13+ with npm and downloads missing web assets on first use. |
-| Install for my Windows account | **Install Deskfolk.bat** | Installs into `%LOCALAPPDATA%\Programs\Deskfolk` and adds desktop and Start menu shortcuts. |
-| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-4.0.1.exe`. Copy just the EXE to the other PC and run it. |
+> Mara, two people booked the last bike. Have Theo define who gets it, bring in the right people to fix checkout, and tell me how they tested it. Give me one report when you’re done.
 
-**Already have an office?** Use the launcher in its original folder. A separate installation starts with a fresh office because records are keyed to the app location. Keep the console open while people work. Run one copy at a time. Close it after the team finishes before updating.
+**10:30 AM · Meet the people she hired**
 
-Both installers check for Node.js, Git and Codex. They use WinGet to fetch missing tools, which can require internet access, license acceptance or administrator permission. If WinGet is unavailable, install the missing tools manually and retry. The source installer and builder use npm to download the locked dependencies.
-
-Sign in to Codex with ChatGPT for AI work. Deskfolk requests **GPT-6.3 Astra** with **high** reasoning. Your account needs access to that model. Git is needed for connected repositories.
-
-**Building and updating.** The builder uses Windows PowerShell 5.1 and the .NET Framework compiler included with Windows. You can also run `npm run build:windows`. The unsigned EXE bundles only selected app files, web assets and their licenses. Git history, credentials, office records and local settings stay out. To update, run the newer installer. To uninstall, close the server and remove the installed Deskfolk folder and both shortcuts. Your office records remain separate.
-
-## What happens when you give Mara a task?
-
-Click Mara’s desk and type, or use the microphone. Try this first assignment.
-
-> We’re opening a bike rental shop. Ask Theo to define the booking rules. Have a designer sketch the checkout flow and a tester look for double bookings. Send me one summary when the team is done.
-
-1. **Mara staffs the project.** She can hire to fill gaps and split the work into assignments. Each employee has a role, personality, work style and conversation history.
-2. **Theo sets the rules.** A designer and tester can work in parallel once the requirements pass review. An employee can ask a colleague for evidence or request a contribution from another team.
-3. **Management checks the work.** Managers can sign off on risks, request changes or put unsafe work on hold. If a fact only you know is missing, it appears in **Questions for you**.
-4. **You get the result.** Once all steps pass, the AVP or VP sends a completion report with outcomes, review notes and next steps. Reopen it under **Reports → Completion reports**. Check **Productivity** to see job titles and who has the most open work.
-
-| ☕ A tip by the water cooler | 🌙 The lab after sunset |
+| At the bike shop | What you can ask |
 | --- | --- |
-| ![Mara and Theo chatting in the library while a cat naps on the sofa](docs/images/coffee-break.png) | ![Five sample employees, a sleeping dog and a moonlit skyline on the lab floor](docs/images/night-shift.png) |
-| Idle coworkers visit, trade jokes and debate hobbies. A new assignment takes priority. | Each team gets its own space. Use **Change layout → Shuffle look** to redecorate without evicting the pet. |
+| Theo sets the booking rule. | “What happens if the first rider cancels?” |
+| Ava designs the waitlist and Sam changes checkout. | “Show me what the second rider sees.” |
+| Iris tries to book the same bike twice. | “Which test would have caught this yesterday?” |
+| Jules checks the email before opening day. | “Does the message promise a bike we can’t deliver?” |
+
+Click anyone’s desk to chat or open **Interactions** to follow the handoffs. Managers can ask for a revision, sign off on risks, or stop unsafe work. When the team needs information only you have, look under **Questions for you**.
+
+**3:55 PM · Read the handoff**
+
+> **Mara’s sample update** 🚲
+>
+> One rider gets the bike. The second gets a waitlist spot. Iris repeated the booking race in two browsers and saw one confirmed rental. Jules is checking the email before we open.
+
+When all steps pass review, your AVP or VP sends a completion report. Find it under **Reports → Completion reports**. For connected Git projects, check the task for the commit and whether it reached the remote and your local folder.
+
+## Your Friday briefing
+
+<table>
+<tr>
+<td width="49%" valign="top">
+
+<a href="docs/images/week.png"><img src="docs/images/week.png" alt="Example weekly productivity chart with 34 deliveries, 30 acceptances, four revisions and open work by person"></a>
+
+</td>
+<td valign="top">
+
+### Who needs a hand?
+
+Open **Productivity** or ask Mara to show you the week. In this sample office, the team delivered **34 versions**. Management accepted **30** and requested **4 revisions**.
+
+Three assignments are still open. The table shows exactly who owns them and what each person does.
+
+**Try asking Mara**
+
+> Who’s waiting on someone else? Can we move a task before hiring another person?
+
+Each revision counts as a delivery. Ask what changed before treating a high count as a win.
+
+*Click the chart to see it full size.*
+
+</td>
+</tr>
+</table>
+
+## Take the elevator
+
+![Garden floor with six sample employees, hot-air balloon artwork and Miso the office cat](docs/images/office.png)
+
+*The Garden floor. Miso runs the afternoon nap program.*
+
+| ☕ A break in the library | 🌙 The lab after sunset |
+| --- | --- |
+| ![Mara and Theo chatting by the bookshelves while a cat naps on the sofa](docs/images/coffee-break.png) | ![Five sample employees, a sleeping dog and a moonlit skyline on the lab floor](docs/images/night-shift.png) |
+| Idle coworkers walk over, trade jokes and debate hobbies. A new assignment takes priority. | Each team gets its own space. Try **Change layout → Shuffle look** to redecorate without evicting the pet. |
 
 **What uses your subscription?** Each work turn starts a Codex process with the employee’s relevant context. Chats, planning, task work, consultations, revisions and reviews can use tokens. Staff share your account and its limits. You can close the tab while work continues if the local server stays running.
 
@@ -73,6 +104,24 @@ git log --all --oneline --decorate --graph -15
 ```
 
 Open **Tasks → Review diff** to inspect a change. Include “local only” in the original request to skip automatic publishing. See the [Git guide](docs/guide.md#git-projects) for retries, branch checks and reversals.
+
+## Start on Windows
+
+Clone or download and extract the [source](https://github.com/hacksider/Deskfolk). Pick one double-click option.
+
+| I want to… | Open | What happens |
+| --- | --- | --- |
+| Run this copy | **Start Deskfolk.bat** | Opens [your office](http://127.0.0.1:4376) from this folder. Needs Node.js 22.13+ with npm and downloads missing web assets on first use. |
+| Install for my Windows account | **Install Deskfolk.bat** | Installs into `%LOCALAPPDATA%\Programs\Deskfolk` and adds desktop and Start menu shortcuts. |
+| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-4.0.1.exe`. Copy just the EXE to the other PC and run it. |
+
+**Already have an office?** Use the launcher in its original folder. A separate installation starts with a fresh office because records are keyed to the app location. Keep the console open while people work. Run one copy at a time. Close it after the team finishes before updating.
+
+Both installers check for Node.js, Git and Codex. They use WinGet to fetch missing tools, which can require internet access, license acceptance or administrator permission. If WinGet is unavailable, install the missing tools manually and retry. The source installer and builder use npm to download the locked dependencies.
+
+Sign in to Codex with ChatGPT for AI work. Deskfolk requests **GPT-6.3 Astra** with **high** reasoning. Your account needs access to that model. Git is needed for connected repositories.
+
+**Building and updating.** The builder uses Windows PowerShell 5.1 and the .NET Framework compiler included with Windows. You can also run `npm run build:windows`. The unsigned EXE bundles only selected app files, web assets and their licenses. Git history, credentials, office records and local settings stay out. To update, run the newer installer. To uninstall, close the server and remove the installed Deskfolk folder and both shortcuts. Your office records remain separate.
 
 ## Your office stays on your machine
 
