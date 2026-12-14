@@ -1,4 +1,4 @@
-# Deskfolk 3.8.0
+# Deskfolk 3.8.1
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -42,6 +42,8 @@ Each team has a floor and gets an extra room for every six desks it fills. Choos
 Use **Team → Organize floors** or ask Mara in chat to move people or create new teams. For example, “Move Theo to Business Analysis and put the new designer in Product.” Mara can also hire an office coordinator or give a colleague a one-time seating assignment. The organizer gets a roster and seating brief. Moves apply on delivery and appear in the task report. Request a revision for changes. If the roster changes mid-plan, retry with the current team. Floor assignments never change Git permissions.
 
 ## Productivity
+
+**Team** cards show each employee’s job title and open task count. **Productivity** lists the busiest people first in the selected project or office. Open work includes queued, active, waiting, blocked and failed assignments. During a consultation or review, the task counts once for the person handling it. Delivery credit stays with the author. Open counts reflect the current workload regardless of the date filter.
 
 Click **Productivity** next to **Hire agent** for the entire office, even when Mara is busy or ChatGPT is offline. The button uses local records and consumes no model requests. Switch between today, the last 7 or 30 calendar days and all time. The chart groups longer periods into date ranges and the table shows each employee’s contributions.
 

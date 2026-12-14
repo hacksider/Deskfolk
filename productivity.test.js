@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { productivity, scopedTasks, briefing } from './public/productivity.js';
+import { productivity, scopedTasks, briefing, workload } from './public/productivity.js';
 import { newOffice, Office } from './office.js';
 
 const at = (date) => new Date(2026, 11, date, 12).getTime();
@@ -64,6 +64,52 @@ test('no decisions have no approval rate, even with outstanding older work', () 
   assert.equal(today.awaiting, 1);
   assert.equal(today.team.length, 1);
   assert.equal(productivity([], [], 'all', at(14)).bins.length, 1);
+});
+
+test('open work follows the current worker, consultant or reviewer, without double counting', () => {
+  const jobs = [
+    task('working'),
+    task('queued'),
+    task('blocked'),
+    task('waiting'),
+    task('failed'),
+    task('working', 14, { consult: { agent: 'b' } }),
+    task('delivered', 14, { reviewing: 'c', accountable: 'b' }),
+    task('delivered', 14, { reviewLead: 'c' }),
+    task('delivered', 14, { accountable: 'b' }),
+    task('blocked', 14, { reviewing: 'c' }),
+    task('delivered', 14, { reviewHelp: { to: 'b' }, reviewLead: 'c' }),
+    task('accepted'),
+    task('revision'),
+    task('cancelled', 14, { reviewHelp: { to: 'b' } }),
+    { type: 'chat', agent: 'a', status: 'working' },
+  ];
+  assert.deepEqual(Object.fromEntries(workload(jobs)), { a: 5, b: 3, c: 3 });
+});
+
+test('productivity shows job titles and current open work scoped by project regardless of period', () => {
+  const staff = [
+    { id: 'a', name: 'Ana', role: 'Product Designer' },
+    { id: 'b', name: 'Bo', role: 'Lead' },
+  ];
+  const jobs = [
+    task('waiting', 1, { projectId: 'site' }),
+    task('delivered', 1, { projectId: 'site', reviewing: 'b' }),
+    task('working', 14, { projectId: 'other' }),
+  ];
+  const tasks = scopedTasks({ jobs }, 'site');
+  for (const period of ['today', 'all']) {
+    const { team } = productivity(staff, tasks, period, at(14));
+    assert.deepEqual(
+      team.map((r) => [r.role, r.open]),
+      [
+        ['Product Designer', 1],
+        ['Lead', 1],
+      ],
+    );
+    assert.equal(team[0].delivered, period === 'today' ? 0 : 1);
+  }
+  assert.equal(workload(jobs).get('a'), 2);
 });
 
 test('VP receives only numeric summaries of authorized work and respects selected project', () => {

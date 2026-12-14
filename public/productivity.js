@@ -16,6 +16,21 @@ export function scopedTasks(state, scope = 'office', vpId) {
   });
 }
 
+// Count each open assignment once, with whoever currently has the next step.
+// Delivery credit remains with the author, even while a manager reviews it.
+export function workload(jobs) {
+  const counts = new Map();
+  for (const job of jobs) {
+    if (job.type !== 'task' || ['cancelled', 'revision', 'retried'].includes(job.status)) continue;
+    let owner = job.reviewing || job.reviewHelp?.to;
+    if (!owner && job.status === 'delivered') owner = job.reviewLead || job.accountable;
+    if (!owner && ['working', 'queued', 'waiting', 'blocked', 'failed'].includes(job.status))
+      owner = job.consult?.agent || job.agent;
+    if (owner) counts.set(owner, (counts.get(owner) || 0) + 1);
+  }
+  return counts;
+}
+
 export function productivity(people, tasks, period, now = Date.now()) {
   const end = day(now);
   const span = { today: 1, week: 7, month: 30 }[period];
@@ -35,8 +50,19 @@ export function productivity(people, tasks, period, now = Date.now()) {
     inProgress: 0,
   });
   const totals = counts();
+  const open = workload(tasks);
   const rows = new Map(
-    people.map((p) => [p.id, { id: p.id, name: p.name, former: !!p.fired, ...counts() }]),
+    people.map((p) => [
+      p.id,
+      {
+        id: p.id,
+        name: p.name,
+        role: p.role,
+        former: !!p.fired,
+        open: open.get(p.id) || 0,
+        ...counts(),
+      },
+    ]),
   );
   for (const task of tasks) {
     const row = rows.get(task.agent);
@@ -64,6 +90,7 @@ export function productivity(people, tasks, period, now = Date.now()) {
   const team = [...rows.values()].filter(
     (r) =>
       !r.former ||
+      r.open ||
       r.delivered ||
       r.accepted ||
       r.revisions ||
@@ -87,7 +114,13 @@ export function briefing(state, job, vpId) {
           team: team
             .filter(
               (r) =>
-                r.delivered || r.accepted || r.revisions || r.awaiting || r.inProgress || r.blocked,
+                r.open ||
+                r.delivered ||
+                r.accepted ||
+                r.revisions ||
+                r.awaiting ||
+                r.inProgress ||
+                r.blocked,
             )
             .map(({ id, ...row }) => row),
         },

@@ -2,7 +2,7 @@ import { interactions } from '/interactions.js';
 import { contributions, tips, sharedTip } from '/learning.js';
 import { rooms, plans, planFor, lookFor, prints, pets, walkers } from './floors.js';
 import { responsibility } from './positions.js';
-import { periods, productivity, scopedTasks } from './productivity.js';
+import { periods, productivity, scopedTasks, workload } from './productivity.js';
 import { marked } from '/marked.js';
 import purify from '/purify.js';
 import { avatar, drawRoom } from './art.js';
@@ -138,10 +138,14 @@ function show(title, body, view) {
   dialog.scrollTop = scroll;
   faces();
 }
+let openTasks = new Map();
 function card(p, profile = false) {
   const active = working(p);
+  const count = openTasks.get(p.id) || 0;
   return `<button class="card ${!profile && p.id === selected ? 'selected' : ''}" data-action="${profile ? 'profile' : 'select'}" data-id="${p.id}">${face(p)}
-  <span class="details"><b>${esc(p.name)}</b><small title="${esc(p.role)}">${esc(p.role)}</small><span class="presence">${dot(active)}${active?.reviewing ? 'Reviewing' : active ? 'Working' : 'Available'}</span></span>${profile ? '<span class="right">' + icon('chevron-right') + '</span>' : ''}</button>`;
+  <span class="details"><b>${esc(p.name)}</b><small>${esc(p.role)}</small>
+  <span class="presence"><span>${dot(active)}${active?.reviewing ? 'Reviewing' : active ? 'Working' : 'Available'}</span>
+  <span class="open-count${count ? ' loaded' : ''}">${count} open</span></span></span>${profile ? '<span class="right">' + icon('chevron-right') + '</span>' : ''}</button>`;
 }
 function roomPeople() {
   return (layout[page]?.people || []).map((p) => ({ ...p, working: !!working(p) }));
@@ -433,6 +437,7 @@ function renderChat() {
     : button('hire', 'Hire an agent', 'plus');
 }
 function render() {
+  openTasks = workload(state.jobs);
   const team = live();
   if (!team.some((p) => p.id === selected)) {
     selected = team[0]?.id;
@@ -1358,9 +1363,18 @@ function dashboard() {
     <div class="now"><b>Right now</b><span>${inProgress} in progress</span><span>${awaiting} for review</span><span>${blocked} blocked or failed</span></div>
     ${
       team.length
-        ? `<table><thead><tr><th>Team member</th><th>Delivered</th><th>Accepted</th><th>Revisions</th></tr></thead><tbody>
-      ${team.map((r) => `<tr><th scope="row"><div>${face(person(r.id))}${esc(r.name)}${r.former ? ' (former)' : ''}</div></th><td>${r.delivered}</td><td>${r.accepted}</td><td>${r.revisions}</td></tr>`).join('')}
-    </tbody></table>`
+        ? `<table><thead><tr><th>Team member</th><th aria-sort="descending">Open ↓</th><th>Delivered</th><th>Accepted</th><th>Revisions</th></tr></thead><tbody>
+      ${team
+        .sort((a, b) => b.open - a.open)
+        .map(
+          (r) => `<tr>
+        <th scope="row"><div>${face(person(r.id))}<span>${esc(r.name)}${r.former ? ' (former)' : ''}<small>${esc(r.role)}</small></span></div></th>
+        <td data-label="Open"><span class="open-count${r.open ? ' loaded' : ''}">${r.open}</span></td>
+        <td data-label="Delivered">${r.delivered}</td><td data-label="Accepted">${r.accepted}</td><td data-label="Revisions">${r.revisions}</td></tr>`,
+        )
+        .join('')}
+    </tbody></table>
+    <small>Open counts current assignments, including waiting and blocked tasks. Reviews and consultations count toward the person handling them. The date range applies to completed activity.</small>`
         : ''
     }
     <small>Each submitted version counts once on delivery. Approvals and revision requests count on the decision date. Approval rate is the share of decisions accepted.</small>
