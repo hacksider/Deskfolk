@@ -66,6 +66,16 @@ export const prints = [
 ];
 // Left-to-right wall modules. Each arrangement moves the print and the water station.
 export const gallery = ['AWWP', 'WPAW', 'PWWA', 'WAPW'];
+export const pets = [
+  ['Miso', 'cat', '#ed9648', '#ac4932', '#ffe4bd'],
+  ['Scout', 'dog', '#d79656', '#854031', '#fff0d3'],
+  ['Socks', 'cat', '#555570', '#30243a', '#fff1d9'],
+  ['Biscuit', 'dog', '#fff3dc', '#af6039', '#fff6e0'],
+  ['Pebble', 'cat', '#999fc5', '#545075', '#fff4ed'],
+  ['Pepper', 'dog', '#515266', '#352941', '#dd9d68'],
+  ['Mochi', 'cat', '#fff1d9', '#db8144', '#fff8e5'],
+  ['Bean', 'dog', '#b06b48', '#693446', '#ffe2b8'],
+];
 
 export function lookFor(state, room) {
   const saved = state.decor?.find((x) => x.team === room?.name);
@@ -73,6 +83,7 @@ export function lookFor(state, room) {
   const n = (room?.floor || 1) - 1;
   return {
     seed: (saved?.seed ?? n + 11) + offset * 1031,
+    pet: ((saved?.pet ?? n) + offset) % pets.length,
     palette: ((saved?.palette ?? n) + offset) % 8,
     scene: ((saved?.scene ?? n) + offset * 3) % prints.length,
     wall: ((saved?.wall ?? n) + offset) % gallery.length,

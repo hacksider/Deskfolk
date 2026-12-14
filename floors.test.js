@@ -23,6 +23,9 @@ test('floor looks are distinct, survive reload and shuffle without moving anybod
   );
   office.decorate(floors[0].name);
   const changed = lookFor(state, floors[0]);
+  assert.equal(changed.pet, looks[0].pet);
+  assert.equal(new Set(looks.map((x) => x.pet)).size, 4);
+  assert.notEqual(looks[0].pet % 2, looks[1].pet % 2);
   assert.notEqual(changed.scene, looks[0].scene);
   assert.notEqual(changed.wall, looks[0].wall);
   assert.deepEqual(

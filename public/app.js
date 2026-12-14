@@ -1,6 +1,6 @@
 import { interactions } from '/interactions.js';
 import { contributions, tips } from '/learning.js';
-import { rooms, plans, planFor, lookFor, prints } from './floors.js';
+import { rooms, plans, planFor, lookFor, prints, pets } from './floors.js';
 import { responsibility } from './positions.js';
 import { periods, productivity, scopedTasks } from './productivity.js';
 import { marked } from '/marked.js';
@@ -176,7 +176,12 @@ function renderRoom() {
   $('#scene').setAttribute(
     'aria-label',
     room
-      ? 'Pixel art office · ' + room.title + ' · ' + prints[lookFor(state, room).scene]
+      ? 'Pixel art office · ' +
+          room.title +
+          ' · ' +
+          prints[lookFor(state, room).scene] +
+          ' · ' +
+          petLabel(room)
       : 'Pixel art office',
   );
   $('#labels').innerHTML = plans[planFor(state, room)].desks
@@ -505,6 +510,10 @@ function currentSafe() {
   const p = state && current();
   return p && working(p);
 }
+function petLabel(room) {
+  const [name, kind] = pets[lookFor(state, room).pet];
+  return name + ' the ' + kind;
+}
 function changeLayout() {
   const room = layout[page],
     current = planFor(state, room),
@@ -520,6 +529,8 @@ function changeLayout() {
       '</div></div>' +
       '<p class="sub">Current layout · ' +
       plans[current].name +
+      ' · ' +
+      petLabel(room) +
       (by ? ' · Chosen by ' + esc(label(by)) : '') +
       '</p>' +
       plans

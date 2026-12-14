@@ -1,4 +1,4 @@
-import { plans, gallery, lookFor } from './floors.js';
+import { plans, gallery, lookFor, pets } from './floors.js';
 // Original sprites and room tiles. All drawing happens on an integer pixel grid.
 const ink = '#382741',
   wood = '#955047',
@@ -540,22 +540,6 @@ function couch(theme) {
       round(x + 1, 14, 14, 14, '#ffb649');
       r(x + 3, 15, 10, 2, '#ffe081');
     }
-    // sleeping ginger cat
-    oval(51, 30, 17, 3, '#32435555');
-    round(40, 18, 25, 13, ink, 4);
-    round(41, 19, 23, 11, '#e87e40', 4);
-    for (let i = 0; i < 3; i++) r(48 + i * 5, 19, 2, 4, '#a34837');
-    round(34, 21, 16, 11, ink);
-    round(35, 22, 14, 9, '#ffad56');
-    for (const x of [35, 45]) {
-      r(x, 19, 4, 4, ink);
-      r(x + 1, 20, 2, 3, '#ff9c62');
-      r(x + 1, 26, 3, 1, ink);
-    }
-    r(41, 27, 2, 1, '#b34a43');
-    r(38, 29, 8, 2, '#fff0c5');
-    round(53, 27, 15, 5, ink);
-    r(54, 28, 13, 3, '#ffba63');
   });
   round(88, 201, 118, 38, '#ae6959', 7);
   round(90, 201, 114, 36, '#fff3c6', 7);
@@ -573,6 +557,83 @@ function couch(theme) {
   round(121, 194, 48, 15, '#ffcd80', 4);
   plant(132, 201, 0.54);
   mug(151, 205, '#fff3d2');
+}
+function resident(look, frame, full) {
+  const [, kind, coat, patch, cream] = pets[look.pet];
+  const dog = kind === 'dog';
+  const sleeping = look.pet % 4 < 2;
+  const couch = !full && (sleeping || look.pet === 6);
+  const x = full ? 404 + (look.pet % 3) * 34 : couch ? (look.lounge % 2 ? 474 : 86) : 259;
+  const y = full ? 333 : couch ? 269 : look.lounge % 2 ? 277 : 285;
+  const flip = look.lounge % 2 ? -1 : 1;
+  at(
+    x,
+    y,
+    () => {
+      if (!couch) {
+        oval(0, 2, 31, 9, ink);
+        oval(0, 1, 30, 9, '#ef7661');
+        oval(0, -1, 28, 7, '#ffe1a2');
+        r(-16, 7, 4, 1, '#fff6ce');
+        r(-9, 7, 10, 1, '#fff6ce');
+      }
+      oval(1, 1, 20, 3, '#36264266');
+      const t = frame + look.pet * 3;
+      const wag = Math.round(Math.sin(t * (dog ? 0.8 : 0.28)) * (sleeping ? 1 : 3));
+      for (let i = 0; i < 11; i++) {
+        const a = 12 + i,
+          b = -7 - Math.round(i * i * 0.09) - Math.round((wag * i) / 9);
+        round(a - 2, b - 3, 7, 7, ink);
+        round(a - 1, b - 2, 5, 5, i > 7 ? cream : patch);
+      }
+      round(-8, -16, 27, 17, ink, 5);
+      round(-7, -15, 25, 15, coat, 5);
+      for (const a of [-4, 9]) {
+        round(a, -5, 9, 7, ink);
+        round(a + 1, -4, 7, 5, cream);
+      }
+      if (dog) oval(9, -11, 5, 4, patch);
+      else for (const a of [3, 9, 14]) r(a, -14, 3, 5, patch);
+      at(-10, (sleeping ? -9 : -17) + (t % 24 < 10 ? 1 : 0), () => {
+        if (!dog)
+          for (const a of [-11, 4]) {
+            for (let k = 0; k < 8; k++) {
+              const dx = a + (a > 0 ? 7 - k : 0);
+              r(dx, -14 + k, k + 2, 1, ink);
+              if (k > 1) r(dx + 1, -14 + k, k, 1, k > 4 ? '#f8999e' : coat);
+            }
+          }
+        round(-12, -9, 25, 20, ink, 4);
+        round(-11, -8, 23, 18, coat, 4);
+        if (dog) {
+          for (const a of [-15, 8]) {
+            round(a, -8, 9, 14, ink, 3);
+            round(a + 1, -7, 7, 12, patch);
+          }
+          r(-2, -8, 5, 12, cream);
+        } else for (const a of [-5, -1, 3]) r(a, -8, 2, 4, patch);
+        for (const a of [-6, 4]) {
+          if (sleeping || t % 31 === 1) r(a - 1, 1, 5, 1, ink);
+          else {
+            r(a, 0, 3, 4, ink);
+            r(a, 0, 1, 1, '#fff');
+          }
+        }
+        round(-5, 4, 11, 6, cream);
+        r(-2, 4, 5, 2, dog ? ink : '#a44956');
+        r(0, 6, 1, 2, ink);
+        if (dog && !sleeping) round(-1, 8, 4, 4, '#f37889', 1);
+        if (!dog) for (const a of [-14, 8]) for (const b of [4, 6]) r(a, b, 7, 1, ink);
+      });
+      if (sleeping && t % 24 < 16) {
+        const h = -26 - Math.floor((t % 24) / 4);
+        r(-2, h, 5, 1, ink);
+        r(-2, h + 4, 5, 1, ink);
+        for (let k = 1; k < 4; k++) r(2 - k, h + k, 1, 1, ink);
+      }
+    },
+    flip,
+  );
 }
 function cooler(x) {
   at(x, 78, () => {
@@ -706,14 +767,6 @@ function backdrop(style, theme, look) {
 }
 function commonSpace(style, theme, frame, look) {
   at(20, 66, () => couch(theme));
-  if (frame % 24 < 17)
-    for (let j = 0; j < 2; j++) {
-      const y = 245 - j * 8 - (frame % 6),
-        x = 81 + j * 6;
-      r(x, y, 5, 1, ink);
-      r(x, y + 4, 5, 1, ink);
-      for (let k = 0; k < 3; k++) r(x + 3 - k, y + k + 1, 1, 1, ink);
-    }
   if (look.lounge >= 2) {
     oval(378, 277, 98, 39, theme[3]);
     oval(378, 277, 93, 36, theme[2]);
@@ -791,6 +844,7 @@ export function drawRoom(
     const flip = look.lounge % 2 === 1;
     at(flip ? 560 : 0, 0, () => commonSpace(style, theme, frame, look), flip ? -1 : 1);
   }
+  resident(look, frame, people.length >= 3);
   const count = people.length < 3 ? 3 : 6;
   for (let i = 0; i < count; i++)
     desk(...plans[style].desks[i], people[i], people[i]?.id === selected, frame);

@@ -244,6 +244,7 @@ export class Office {
     const saved = (this.state.decor ??= []);
     for (const team of teams) {
       const old = saved.find((x) => x.team === team);
+      if (old && old.pet === undefined) old.pet = saved.indexOf(old) % 8;
       if (old && team !== shuffle) continue;
       const others = saved.filter((x) => x.team !== team && teams.includes(x.team));
       // Prefer unused variants and avoid matching either neighboring floor after a shuffle.
@@ -267,6 +268,7 @@ export class Office {
       };
       const decor = {
         team,
+        pet: old?.pet ?? ((saved[0]?.pet ?? randomInt(8)) + saved.length) % 8,
         seed: randomInt(1, 10000000),
         scene: pick('scene', prints.length),
         wall: pick('wall', gallery.length),

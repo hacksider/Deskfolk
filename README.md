@@ -1,4 +1,4 @@
-# Deskfolk 3.2.0
+# Deskfolk 3.3.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -28,6 +28,8 @@ From a terminal, run `npm ci` and `npm start`. Run `npm test` to exercise the wo
 - Use **Team** to open a profile, evaluate or fire an agent. A replacement VP or analyst becomes available under **Hire agent** if the role is vacant.
 
 ## Team floors
+
+Each floor has a resident cat or dog. Look for them on the sofa or a cushion. **Change layout** also shows their name. Shuffling the decor keeps the same pet.
 
 Every team gets a locally saved combination of wall colors, flooring, window views, artwork and lounge furniture. The painting and water station change places between floors. Use **Change layout → Shuffle look** to redecorate the current team without moving its desks. Extra rooms get their own variations.
 
