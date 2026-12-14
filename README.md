@@ -1,4 +1,4 @@
-# Deskfolk 3.4.0
+# Deskfolk 3.4.1
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 

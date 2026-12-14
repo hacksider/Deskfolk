@@ -160,7 +160,8 @@ export async function ask(prompt, structured = false) {
   const dir = mkdtempSync(join(tmpdir(), 'deskfolk-run-'));
   let result;
   try {
-    result = await run(employeeArgs(structured), prompt, 180000, dir);
+    // Repository turns can include an entire multi-file patch in the structured reply.
+    result = await run(employeeArgs(structured), prompt, structured === 'project' ? 900000 : 180000, dir);
   } finally {
     try {
       rmdirSync(dir);
