@@ -27,14 +27,24 @@
               "type": "string"
             }
           },
-          "required": [
-            "name",
-            "role",
-            "trait",
-            "method"
-          ]
+          "required": ["name", "role", "trait", "method"]
         }
       ]
+    },
+    "hires": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "role": { "type": "string" },
+          "trait": { "type": "string" },
+          "method": { "type": "string" },
+          "reason": { "type": "string" }
+        },
+        "required": ["name", "role", "trait", "method", "reason"]
+      }
     },
     "plan": {
       "type": "array",
@@ -55,17 +65,9 @@
             }
           }
         },
-        "required": [
-          "id",
-          "brief",
-          "after"
-        ]
+        "required": ["id", "brief", "after"]
       }
     }
   },
-  "required": [
-    "answer",
-    "recommendation",
-    "plan"
-  ]
+  "required": ["answer", "recommendation", "plan", "hires"]
 }

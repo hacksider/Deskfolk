@@ -16,7 +16,79 @@ function setup(reply = async () => ({ answer: 'Delivered sample' })) {
   );
   return { state, office, prompts, vp: state.people[0], bsa: state.people[1] };
 }
-const hire = { name: 'Eli', role: 'Editor', trait: 'Patient', method: 'Check every heading twice.' };
+const hire = {
+  name: 'Eli',
+  role: 'Editor',
+  trait: 'Patient',
+  method: 'Check every heading twice.',
+};
+const editor = { ...hire, reason: 'Polish the launch copy.' };
+const author = { ...editor, name: 'Ana', role: 'Writer', reason: 'Write the draft.' };
+
+test('VP hires specialists and sends a dependent assignment to their new desks', async () => {
+  const { office, state, vp, prompts } = setup(async (_, mode) =>
+    mode === true
+      ? {
+          answer: 'I need two specialists.',
+          hires: [author, editor],
+          plan: [
+            { id: 'new:1', brief: 'Draft', after: [] },
+            { id: 'new:2', brief: 'Proofread', after: [1] },
+          ],
+        }
+      : { answer: 'Sample' },
+  );
+  office.start(vp.id, 'chat', 'Assemble a launch team and prepare the copy');
+  await setImmediate();
+  const [edit, draft] = state.jobs;
+  assert.equal(draft.agent, state.people[2].id);
+  assert.equal(edit.agent, state.people[3].id);
+  assert.equal(state.people[3].reason, editor.reason);
+  assert.equal(state.people[2].by, vp.name);
+  assert.equal(edit.status, 'waiting');
+  assert.equal(vp.messages.filter((m) => m.hire).length, 2);
+  office.decide(draft.id, true);
+  await setImmediate();
+  assert.equal(edit.status, 'delivered');
+  assert.match(prompts.at(-1).text, /Check every heading twice/);
+});
+test('bad staffing plans leave no partial hires or assignments', async () => {
+  for (const reply of [
+    { hires: [editor, editor] },
+    { hires: [editor], plan: [{ id: 'new:1', brief: 'Draft', after: [1] }] },
+    { hires: [editor], plan: [{ id: 'new:2', brief: 'Draft', after: [] }] },
+    { hires: [editor, author, { ...editor, name: 'Ali' }, { ...editor, name: 'Al' }] },
+  ]) {
+    const { office, state, vp } = setup(async () => ({ answer: 'Ready', ...reply }));
+    office.start(vp.id, 'chat', 'Hire and assign');
+    await setImmediate();
+    assert.equal(state.people.length, 2);
+    assert.equal(state.nextLook, 2);
+    assert.equal(state.jobs.length, 1);
+    assert.match(vp.messages.at(-1).text, /couldn’t dispatch/);
+  }
+});
+test('only VP chat with permission can hire, even if disabled mid-request', async () => {
+  const { office, state, vp, bsa } = setup(async () => ({ answer: 'Ok', hires: [editor] }));
+  office.start(vp.id, 'chat', 'Advice', null, 'You', null, { advice: true });
+  office.start(bsa.id, 'chat', 'Hire');
+  await setImmediate();
+  office.start(vp.id, 'task', 'Hire');
+  await setImmediate();
+  office.start(vp.id, 'chat', 'Hire');
+  state.requireApproval = true;
+  await setImmediate();
+  assert.equal(state.people.length, 2);
+});
+test('a project hire never inherits a Git grant', async () => {
+  const { office, state, vp } = setup(async () => ({ answer: 'Ok', hires: [editor] }));
+  state.projects.push({ id: 'repo', name: 'Sample', grants: { [vp.id]: 'edit' } });
+  office.start(vp.id, 'chat', 'Hire an editor', null, 'You', null, { projectId: 'repo' });
+  await setImmediate();
+  assert.equal(state.people.length, 3);
+  assert.equal(office.projects.allowed('repo', state.people[2].id), false);
+  assert.match(vp.messages.at(-1).text, /Grant access/);
+});
 
 test('VP hires and delegates to a distinct analyst with a private context', async () => {
   const { state, office, prompts, vp, bsa } = setup(async (_, structured) =>

@@ -54,6 +54,10 @@ function dispatch(d) {
       state.quiet = d.quiet === true;
       save();
       return;
+    case 'hiring':
+      state.requireApproval = d.enabled !== true;
+      save();
+      return;
     case 'configureProject':
       return office.projects.configure(d);
     case 'disconnectProject':
@@ -66,6 +70,7 @@ function dispatch(d) {
       return office.start(d.agent, d.type, d.brief, d.subject, 'You', null, {
         depends: d.depends,
         solo: d.solo,
+        advice: d.advice,
         projectId: d.projectId,
       }).id;
     case 'resolve':
@@ -81,6 +86,7 @@ function dispatch(d) {
       if (job.type === 'task') return office.board.retry(job);
       const result = office.start(job.agent, job.type, job.brief, job.subject, job.source, job.manager, {
         projectId: job.projectId,
+        advice: job.advice,
       });
       job.status = 'retried';
       save();

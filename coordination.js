@@ -29,7 +29,8 @@ export class TaskBoard {
     return this.office.state.people.find((p) => p.id === id)?.name || 'You';
   }
   validate(depends = []) {
-    if (!Array.isArray(depends) || depends.length > 10) throw Error('Select up to ten prerequisites.');
+    if (!Array.isArray(depends) || depends.length > 10)
+      throw Error('Select up to ten prerequisites.');
     for (const id of depends) {
       if (['revision', 'retried', 'cancelled'].includes(this.task(id).status))
         throw Error('Select the current version of the prerequisite.');
@@ -37,11 +38,11 @@ export class TaskBoard {
     return unique(depends);
   }
   // Only references to earlier steps are legal, so the plan cannot create a cycle.
-  delegate(manager, plan, projectId) {
+  validatePlan(plan, projectId, recruits = []) {
     if (!Array.isArray(plan) || plan.length > 5)
       throw Error('Please split the plan into up to five tasks.');
     for (const [index, step] of plan.entries()) {
-      this.office.person(step.id);
+      if (!recruits.some((p) => p.id === step.id)) this.office.person(step.id);
       if (projectId) this.office.projects.require(projectId, step.id);
       if (
         !text(step.brief) ||
@@ -53,6 +54,9 @@ export class TaskBoard {
         throw Error('Each task needs a brief and may depend only on earlier steps.');
       }
     }
+  }
+  delegate(manager, plan, projectId) {
+    this.validatePlan(plan, projectId);
     const tasks = [];
     for (const step of plan) {
       const depends = step.after.map((n) => tasks[n - 1].id);
@@ -72,14 +76,21 @@ export class TaskBoard {
     }
   }
   note(person, job, message, assignment = false) {
-    person?.messages.push({ text: message, time: Date.now(), link: job.id, update: true, assignment });
+    person?.messages.push({
+      text: message,
+      time: Date.now(),
+      link: job.id,
+      update: true,
+      assignment,
+    });
   }
   event(job, from, to, message, kind) {
     job.thread.push({ from, to, message, kind, time: Date.now() });
   }
   flag(job, from, message, blocking, kind = 'issue', topic = '') {
     const existing = job.issues.find(
-      (i) => !i.resolved && i.kind === kind && ((topic && i.topic === topic) || i.message === message),
+      (i) =>
+        !i.resolved && i.kind === kind && ((topic && i.topic === topic) || i.message === message),
     );
     if (existing) {
       this.event(job, from, job.agent, message, 'Issue update');
@@ -205,7 +216,8 @@ export class TaskBoard {
       to: this.name(e.to),
       message: e.message,
     }));
-    const more = !job.solo && !job.consult && job.thread.filter((e) => e.kind === 'Question').length < 2;
+    const more =
+      !job.solo && !job.consult && job.thread.filter((e) => e.kind === 'Question').length < 2;
     return [
       'This is tracked work. Return answer (the actual work or useful progress), report (one or two concrete first-person sentences on what you accomplished or found), next (specific next step), issue and consult. Use null for unused fields. Speak naturally in your own voice. No invented interactions. Never include private chat or evaluation details in shared content.',
       'Surface concrete problems in issue {topic,message,blocking}. Use a short stable topic slug and reuse the exact topic for an existing concern. Describe impact and a practical remedy. Set blocking true only if you cannot finish without an owner decision or missing input. Otherwise complete useful work and flag the risk. Leave issue null for previously reported problems unless escalating or adding new evidence.',
@@ -280,7 +292,9 @@ export class TaskBoard {
     p.messages.push({ text: answer, time: job.completed, result: job.id });
     const chief = this.office.chief();
     job.reportTo =
-      chief && chief !== p && this.office.projects.allowed(job.projectId, chief.id) ? chief.id : null;
+      chief && chief !== p && this.office.projects.allowed(job.projectId, chief.id)
+        ? chief.id
+        : null;
     if (chief && chief !== p && this.office.projects.allowed(job.projectId, chief.id))
       this.note(chief, job, p.name + ' reported back. ' + report);
   }

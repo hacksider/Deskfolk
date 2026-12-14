@@ -1,4 +1,4 @@
-# Deskfolk 1.3.0
+# Deskfolk 1.4.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -12,7 +12,8 @@ From a terminal, run `npm ci` and `npm start`. Run `npm test` to exercise the wo
 
 ## Your first day
 
-- Select **Mara Reyes**, your VP, and try “We’re building a booking tool for a small clinic. Ask Theo to define the first release, then tell me who to hire next.” Mara recommends a candidate when she sees a staffing gap. You can edit or approve the hire.
+- Select **Mara Reyes**, your VP, and try “Create a launch plan for a booking tool. Hire a designer if needed and have them sketch the booking flow.” In chat, Mara can hire up to three AI employees per request for missing skills or capacity and delegate immediately. She records each hire and reason in chat. New employees start without Git access. Grant access in **Projects** before assigning repository work.
+- **Who should I hire?** requests advice only. Turn off **VP can hire** in Settings to require approval of future hires. Task workers, reviews and social conversations cannot hire anyone.
 - **Theo Park** is the Business Systems Analyst Mara hired when the office opened. He works through requirements, edge cases, and acceptance criteria.
 - Click a desk to chat. The microphone puts a transcript in the message box. Edit and send it. Browser dictation needs microphone permission and a supported speech service, which may process audio online. On Windows, focus the message box and use **Win + H** as a fallback. Settings includes language and spoken replies.
 - Use **Assign task** for tracked work. Open **Tasks** to download the delivered Markdown, accept it, or request a revision. A revision creates a follow-up assignment. Chat alone creates a task only when the VP delegates.

@@ -8,7 +8,8 @@ const dialog = $('dialog'),
   draft = $('#draft'),
   history = $('#history'),
   form = $('#composer');
-const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="/icons.svg#${name}"/></svg>`;
+const icon = (name) =>
+  `<svg class="icon" aria-hidden="true"><use href="/icons.svg#${name}"/></svg>`;
 const esc = (value) =>
   String(value ?? '').replace(
     /[&<>"']/g,
@@ -279,15 +280,18 @@ function renderChat() {
             stamp = '<div class="date">' + today(m.time) + '</div>';
             lastDate = date(m.time);
           }
-          const action = m.recommendation
-            ? button('candidate', 'Review candidate', 'user-round-plus', i, 'link')
-            : m.error && getJob(m.error)?.status === 'failed'
-              ? button('retry', 'Retry', 'rotate-ccw', m.error, 'link')
-              : m.link
-                ? button('job', 'View task', 'arrow-up-right', m.link, 'link')
-                : m.result && getJob(m.result)?.type !== 'chat'
-                  ? button('job', 'View work', 'arrow-up-right', m.result, 'link')
-                  : '';
+          const action =
+            m.hire && !person(m.hire)?.fired
+              ? button('profile', 'Meet ' + first(person(m.hire)), 'contact', m.hire, 'link')
+              : m.recommendation
+                ? button('candidate', 'Review candidate', 'user-round-plus', i, 'link')
+                : m.error && getJob(m.error)?.status === 'failed'
+                  ? button('retry', 'Retry', 'rotate-ccw', m.error, 'link')
+                  : m.link
+                    ? button('job', 'View task', 'arrow-up-right', m.link, 'link')
+                    : m.result && getJob(m.result)?.type !== 'chat'
+                      ? button('job', 'View work', 'arrow-up-right', m.result, 'link')
+                      : '';
           return (
             stamp +
             `<div class="message ${m.sender ? 'mine' : ''}"><div class="bubble rich">${m.sender ? esc(m.text) : rich(m.text)}</div>
@@ -297,7 +301,8 @@ function renderChat() {
         })
         .join('') + (busy ? '<p class="busy">' + esc(first(p)) + ' is working…</p>' : '')
     : 'Hire an employee to start a conversation.';
-  if (bottom || history.dataset.agent !== selected || busy) history.scrollTop = history.scrollHeight;
+  if (bottom || history.dataset.agent !== selected || busy)
+    history.scrollTop = history.scrollHeight;
   const destination = $('#destination');
   const previous = history.dataset.agent === selected ? destination.value : '';
   const accessible = projects().filter((project) => project.grants[selected]);
@@ -327,7 +332,8 @@ function render() {
   }
   page = Math.max(0, Math.min(page, Math.ceil(team.length / 4) - 1));
   $('#model').innerHTML = dot(!state.online) + brand + ' · High';
-  $('#model').title = (state.online ? 'ChatGPT connected' : 'Check ChatGPT login') + ' · High reasoning';
+  $('#model').title =
+    (state.online ? 'ChatGPT connected' : 'Check ChatGPT login') + ' · High reasoning';
   $('#count').innerHTML = dot(false) + team.length + ' ' + (team.length === 1 ? 'agent' : 'agents');
   for (const [section, type] of [
     ['tasks', 'task'],
@@ -338,7 +344,9 @@ function render() {
         j.type === type &&
         (j.status === 'delivered' ||
           j.status === 'working' ||
-          (type === 'review' && j.status === 'done' && j.time > Number(localStorage.lastReview || 0))),
+          (type === 'review' &&
+            j.status === 'done' &&
+            j.time > Number(localStorage.lastReview || 0))),
     ).length;
     const item = $('nav [data-action="' + section + '"]');
     item.querySelector('.pill')?.remove();
@@ -347,7 +355,8 @@ function render() {
   const reportTab = $('nav [data-action="reports"]');
   reportTab.querySelector('.pill')?.remove();
   const count = taskJobs().flatMap(openIssues).length;
-  if (count) reportTab.insertAdjacentHTML('beforeend', '<span class="pill alert">' + count + '</span>');
+  if (count)
+    reportTab.insertAdjacentHTML('beforeend', '<span class="pill alert">' + count + '</span>');
   const start = Math.max(0, Math.floor(team.findIndex((p) => p.id === selected) / 3) * 3);
   const visible = team.slice(start, start + 3);
   $('#team').innerHTML =
@@ -387,7 +396,11 @@ async function update(data) {
   const next = await fetch(
     data ? '/action' : '/state',
     data
-      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
+      ? {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        }
       : { headers: { 'If-None-Match': String(state?.revision) } },
   ).catch(() => {
     throw Error('Cannot reach Deskfolk. Start the local server and try again.');
@@ -445,6 +458,7 @@ function profile(id) {
       esc(p.by) +
       '</small></div><p class="sub">' +
       esc(p.method) +
+      (p.reason ? '</p><p class="sub"><b>Why I joined</b> · ' + esc(p.reason) : '') +
       '</p><p class="sub">' +
       state.jobs.filter((j) => j.agent === id && j.status === 'accepted').length +
       ' accepted tasks · ' +
@@ -477,7 +491,8 @@ function hire(candidate) {
       'Map workflows and requirements, then write testable acceptance criteria.',
       'bsa',
     ]);
-  if (candidate) options.unshift([candidate.name, candidate.role, candidate.trait, candidate.method]);
+  if (candidate)
+    options.unshift([candidate.name, candidate.role, candidate.trait, candidate.method]);
   show(
     candidate ? 'VP recommendation' : 'Hire an agent',
     `<form id="recruit">
@@ -732,7 +747,9 @@ const phase = (j) =>
     ? 'Asking ' + first(person(j.consult.agent))
     : resultNames[j.status];
 function inputs() {
-  const options = taskJobs().filter((j) => !['revision', 'cancelled', 'retried'].includes(j.status));
+  const options = taskJobs().filter(
+    (j) => !['revision', 'cancelled', 'retried'].includes(j.status),
+  );
   return `<label>Work style<select name="mode"><option value="auto">Consult teammates when helpful</option><option value="solo">Independent work only</option></select></label>
   ${options.length ? `<details class="requirements"><summary>Prerequisites (optional)</summary><small>Starts after you accept all selected deliveries.</small><div>${options.map((j) => `<label><input type="checkbox" name="depends" value="${j.id}"><span>${esc(summary(j))}<small>${esc(label(j.agent))} · ${esc(phase(j))}</small></span></label>`).join('')}</div></details>` : ''}`;
 }
@@ -796,7 +813,10 @@ function reports() {
       <span><b>${esc(label(j.agent))}</b><small>${esc(phase(j))} · ${today(j.completed || j.time)} · ${time(j.completed || j.time)}</small>
       <strong>${esc(summary(j))}</strong>
       ${openIssues(j)
-        .map((i) => `<span class="alert">${i.blocking ? 'Blocked' : 'Risk'} · ${esc(i.message)}</span>`)
+        .map(
+          (i) =>
+            `<span class="alert">${i.blocking ? 'Blocked' : 'Risk'} · ${esc(i.message)}</span>`,
+        )
         .join('')}
       ${j.report ? '<span>' + esc(j.report) + '</span>' : ''}
       ${j.next ? '<small>Next step · ' + esc(j.next) + '</small>' : ''}
@@ -933,6 +953,8 @@ function preferences() {
     `<div class="line"><b>${brand}</b><span class="pill">High reasoning</span></div>
     <p>${dot(!state.online)} ${state.online ? 'Signed in through ChatGPT' : 'Open Codex and sign in with ChatGPT'}</p>
     <p class="sub">Agents use your local Codex login and share your subscription limits. Conversations are saved on this computer. Requests and relevant context go to OpenAI.</p>
+    <label class="line">VP can hire<input type="checkbox" id="vpHiring" ${state.requireApproval ? '' : 'checked'}></label>
+    <small>Your VP can hire up to three AI employees per request and assign them work. Only you can grant Git access or fire employees.</small>
     <label class="line">Automatic office banter<input type="checkbox" id="banter" ${state.quiet ? '' : 'checked'}></label>
     <small>Short scripted scenes for idle teammates. No subscription usage. Live coffee breaks only start when you request one.</small>
     <label class="line">Read new replies aloud<input type="checkbox" id="autoplay" ${localStorage.autoplay === 'true' ? 'checked' : ''}></label>
@@ -940,6 +962,14 @@ function preferences() {
     <p class="sub">Dictation uses your browser’s speech service, which may process audio online. Edit the transcript before sending. On Windows you can also press Win + H in the message box.</p>
     <small>Deskfolk ${esc(state.version)}</small>`,
   );
+  $('#vpHiring').onchange = async (e) => {
+    try {
+      await update({ action: 'hiring', enabled: e.target.checked });
+    } catch (err) {
+      e.target.checked = !state.requireApproval;
+      notify(err.message);
+    }
+  };
   $('#banter').onchange = async (e) => {
     try {
       await update({ action: 'quiet', quiet: !e.target.checked });
@@ -1007,13 +1037,13 @@ function listen() {
   recognition = rec;
   $('#mic').classList.add('live');
 }
-async function send(text, projectId) {
+async function send(text, projectId, advice = false) {
   if (!text.trim() || !current() || working(current())) return;
   stopVoice();
   const agent = selected;
   if (panel !== 'chat') setPanel('chat');
   const type = projectId && current().kind !== 'vp' ? 'task' : 'chat';
-  await update({ action: 'start', type, agent, brief: text, projectId });
+  await update({ action: 'start', type, agent, brief: text, projectId, advice });
   if (selected === agent && projectId) $('#destination').value = '';
   if (selected === agent && draft.value === text) {
     draft.value = '';
@@ -1099,7 +1129,11 @@ async function act(action, id) {
       assign(id, true);
       break;
     case 'plan':
-      await send('Who should I hire next? Help me decide based on our goals and current team.');
+      await send(
+        'Who should I hire next? Help me decide based on our goals and current team.',
+        undefined,
+        true,
+      );
       break;
     case 'reports':
       reports();
@@ -1176,7 +1210,9 @@ async function act(action, id) {
     case 'download': {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(
-        new Blob([action === 'export' ? exportReports() : getJob(id).result], { type: 'text/markdown' }),
+        new Blob([action === 'export' ? exportReports() : getJob(id).result], {
+          type: 'text/markdown',
+        }),
       );
       a.download =
         action === 'export' ? 'Deskfolk-team-report.md' : 'Deskfolk-' + id.slice(0, 8) + '.md';
@@ -1220,7 +1256,9 @@ draft.onkeydown = (e) => {
     form.requestSubmit();
   }
 };
-$('nav').innerHTML = menu.map(([a, n, s]) => button(a, n, s, '', a === 'office' ? 'on' : '')).join('');
+$('nav').innerHTML = menu
+  .map(([a, n, s]) => button(a, n, s, '', a === 'office' ? 'on' : ''))
+  .join('');
 for (const [id, name] of Object.entries({
   mic: 'mic',
   send: 'send-horizontal',
