@@ -60,6 +60,20 @@ test('walks rotate sourced trends and jokes without repeating the last headline 
   office.lounge.news[0].published = office.lounge.news[1].published = 0;
   assert.throws(() => office.lounge.start(a.id, b.id, first.title), /available/);
 });
+test('employees have distinct perspectives and can debate locally without importing the exchange into work', () => {
+  const { office, state, a, b } = setup(() => {
+    throw Error('Unexpected model call');
+  });
+  assert.notEqual(a.viewpoint, b.viewpoint);
+  office.lounge.start(a.id, b.id, 'Friendly debate');
+  const scene = state.breaks.at(-1);
+  assert.match(scene.lines[0].message, /one-week trial/);
+  assert.match(scene.lines[1].message, /interrupted/);
+  const prompt = office.prompt({ type: 'chat', brief: 'Your take?' }, a);
+  assert.ok(prompt.includes(a.viewpoint));
+  assert.match(prompt, /respectfully challenge/);
+  assert.doesNotMatch(prompt, /quiet mornings/);
+});
 function setup(ask) {
   const state = newOffice(),
     [a, b] = state.people;

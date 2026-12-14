@@ -21,6 +21,42 @@ const hobby = (p) => hobbies[p.look % hobbies.length];
 const newsTopic = 'Latest news and events';
 const trendTopic = 'Trending in tech, culture and business';
 const jokeTopic = 'Tell me a joke';
+const opinionTopic = 'Friendly debate';
+// Each employee has a stable starting point. The office model can revise a view in light of evidence.
+const views = [
+  [
+    'I like trying small, reversible ideas early.',
+    'I’d try a little of it before deciding whether it lives up to the hype.',
+    'I’d do a one-week trial of quiet mornings.',
+    'Give me a quick demo. I can usually tell what’s worth trying in five minutes.',
+  ],
+  [
+    'I look for evidence and exceptions before deciding.',
+    'I’m keeping an open mind. I’d like to see a second source.',
+    'I’d check when people actually get interrupted before setting quiet hours.',
+    'I’d rather have a written guide. I want to know where the tricky parts are.',
+  ],
+  [
+    'I care most about how a change feels to the people using it.',
+    'I’m most interested in the people affected. I’d like to hear their side.',
+    'I’d let people pick their own quiet hours. Some of us think better after lunch.',
+    'A demo with time for questions works best for me. Pausing helps new people follow along.',
+  ],
+  [
+    'I prefer simple solutions that are easy to maintain.',
+    'I’m curious whether this will still matter six months from now.',
+    'I’d keep mornings open and mute notifications when I need to focus.',
+    'I’d pick a short guide I can update. Re-recording a demo every time something changes sounds exhausting.',
+  ],
+];
+function outlook(p) {
+  const profile = p.trait + ' ' + p.role;
+  if (/designer|empathetic|people|creative/i.test(profile)) return 2;
+  if (/skeptic|analyst|quality|precise|methodical|evidence/i.test(profile)) return 1;
+  if (/bold|decisive|strateg|entrepreneur/i.test(profile)) return 0;
+  if (/engineer|developer|pragmatic/i.test(profile)) return 3;
+  return p.look % views.length;
+}
 const jokes = [
   [
     'Why did the keyboard ask for a vacation?',
@@ -147,6 +183,7 @@ export const topics = [
   'Name the office band',
   hobbyTopic,
   jokeTopic,
+  opinionTopic,
 ];
 
 // Each row is a complete exchange so the reply always fits the opener.
@@ -266,6 +303,7 @@ export class Lounge {
   }
   introduce(p) {
     p.hobby = hobby(p)[0];
+    p.viewpoint = views[outlook(p)][0];
   }
   get topics() {
     return [
@@ -278,7 +316,36 @@ export class Lounge {
     const last = this.entries.findLast((e) => e.title === topic);
     const choose = (options) => pick(options.filter((x) => last?.lines[2]?.message !== x));
     const entry = this.create(a, b, topic, source);
-    if (topic === jokeTopic) {
+    if (topic === opinionTopic) {
+      const index = last?.debate === 2 ? 3 : 2;
+      entry.debate = index;
+      const x = outlook(a),
+        y = outlook(b);
+      this.line(
+        entry,
+        a,
+        b,
+        (index === 2
+          ? 'What do you think of quiet mornings? '
+          : 'Would you rather watch a demo or read a guide? ') + views[x][index],
+      );
+      this.line(
+        entry,
+        b,
+        a,
+        x === y ? 'I’m with you. I’d still give people a choice.' : views[y][index],
+      );
+      this.line(
+        entry,
+        a,
+        b,
+        choose([
+          'I can see that. Let’s ask how the new folks feel too.',
+          'I’d be open to changing my mind if we tried both.',
+          'I still have my favorite, but that’s a fair point.',
+        ]),
+      );
+    } else if (topic === jokeTopic) {
       const recent = this.entries
         .filter((e) => e.title === topic && e !== entry)
         .slice(-(jokes.length - 1));
@@ -312,11 +379,13 @@ export class Lounge {
           entry,
           b,
           a,
-          story.source === 'BBC Technology'
-            ? 'I’d love to see what people actually use a month from now.'
-            : story.source === 'BBC Culture'
-              ? 'I want to hear what the people who made it have to say.'
-              : 'I’m curious how this looks to the people doing the day-to-day work.',
+          this.entries.filter((e) => e.story).length % 2
+            ? views[outlook(b)][1]
+            : story.source === 'BBC Technology'
+              ? 'I’d love to see what people actually use a month from now.'
+              : story.source === 'BBC Culture'
+                ? 'I want to hear what the people who made it have to say.'
+                : 'I’m curious how this looks to the people doing the day-to-day work.',
         );
         this.line(
           entry,
@@ -454,8 +523,13 @@ export class Lounge {
     }
     if (!entry) {
       const schedule = this.news.some(trending)
-        ? [trendTopic, jokeTopic, trendTopic, hobbyTopic]
-        : [jokeTopic, hobbyTopic, this.topics.includes(newsTopic) ? newsTopic : jokeTopic];
+        ? [trendTopic, jokeTopic, trendTopic, hobbyTopic, trendTopic, opinionTopic]
+        : [
+            jokeTopic,
+            hobbyTopic,
+            this.topics.includes(newsTopic) ? newsTopic : jokeTopic,
+            opinionTopic,
+          ];
       entry = this.chat(
         a,
         b,
@@ -498,7 +572,7 @@ export class Lounge {
       throw Error('Choose two different available teammates.');
     if (!this.topics.includes(topic))
       throw Error('Choose a currently available coffee break topic.');
-    if ([hobbyTopic, newsTopic, trendTopic, jokeTopic].includes(topic)) {
+    if ([hobbyTopic, newsTopic, trendTopic, jokeTopic, opinionTopic].includes(topic)) {
       const entry = this.chat(a, b, topic, 'simulated');
       this.office.save();
       return entry.id;

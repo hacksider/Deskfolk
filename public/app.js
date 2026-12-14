@@ -698,6 +698,7 @@ function profile(id) {
       (p.placedBy ? ' · Placed by ' + esc(p.placedBy) : '') +
       '</small></div><p class="sub">' +
       esc(p.method) +
+      (p.viewpoint ? '</p><p class="sub"><b>My perspective</b> · ' + esc(p.viewpoint) : '') +
       '</p><p class="sub"><b>Delegation</b> · ' +
       esc(responsibility(p)) +
       (p.reason ? '</p><p class="sub"><b>Why I joined</b> · ' + esc(p.reason) : '') +

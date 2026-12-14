@@ -1,4 +1,4 @@
-# Deskfolk 3.5.0
+# Deskfolk 3.6.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -48,6 +48,8 @@ Ask Mara in chat or by dictation, “How productive were we this week? Show me o
 Each delivered version counts once. Acceptances and revision requests count on the decision date. Approval rate divides acceptances by all decisions, with a dash until the first decision. Current workload includes older tasks still open. Chats, reviews and coffee breaks do not count as deliveries. Counts measure output volume, without weighting task size or difficulty.
 
 ## Interaction history
+
+Employee profiles show **My perspective**. In conversations, employees can give a reasoned opinion, question a proposal and change their minds. **Coffee break → Friendly debate** uses local scripted exchanges based on their perspectives.
 
 Click an employee at their desk or on their team card to open **Interactions**. Conversations appear newest first, with each exchange in speaking order. Use **Work** for assignments, questions, replies, reports, issues and feedback. Select a task heading to see the original work. **Chat** opens your direct conversation with that employee.
 
