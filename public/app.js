@@ -1,0 +1,733 @@
+import { marked } from '/marked.js';
+import purify from '/purify.js';
+import { avatar, drawRoom, spots } from './art.js';
+
+const $ = (s) => document.querySelector(s);
+const dialog = $('dialog'),
+  draft = $('#draft'),
+  history = $('#history'),
+  form = $('#composer');
+const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="/icons.svg#${name}"/></svg>`;
+const esc = (value) =>
+  String(value ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+const rich = (text) =>
+  purify.sanitize(marked.parse(text, { breaks: true }), {
+    ALLOWED_TAGS:
+      'p b strong i em ul li ol pre code h1 h2 h3 h4 br blockquote hr table thead tbody tr td th s del'.split(
+        ' ',
+      ),
+    ALLOWED_ATTR: [],
+  });
+const button = (action, title, symbol = '', id = '', style = '') =>
+  `<button type="button" class="${style}" data-action="${action}" data-id="${esc(id)}">${symbol ? icon(symbol) : ''}${esc(title)}</button>`;
+const dot = (busy) => '<i class="dot ' + (busy ? 'off' : '') + '"></i>';
+const face = (p) => `<canvas class="avatar" data-look="${p.look}"></canvas>`;
+const first = (p) => p.name.split(' ')[0];
+const time = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const date = (t) =>
+  new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
+const today = (t) => (date(t) === date(Date.now()) ? 'Today' : date(t));
+const menu = [
+  ['office', 'Office', 'building-2'],
+  ['team', 'Team', 'users'],
+  ['tasks', 'Tasks', 'clipboard-list'],
+  ['reviews', 'Reviews', 'chart-no-axes-column'],
+];
+const templates = [
+  [
+    'Ava Chen',
+    'Product Designer',
+    'Empathetic visual thinker',
+    'Sketch the user flow first. Deliver clear interaction states, accessible design decisions and a test plan.',
+  ],
+  [
+    'Julian Cruz',
+    'Software Engineer',
+    'Pragmatic builder',
+    'Favor small maintainable solutions. Supply working code, edge cases, and reproducible checks. Clearly label anything untested.',
+  ],
+  [
+    'Nina Blake',
+    'Marketing Strategist',
+    'Curious experimenter',
+    'Identify a specific audience, write compelling copy, and pair each campaign with a measurable experiment.',
+  ],
+  [
+    'Sam Rivera',
+    'Project Manager',
+    'Calm organizer',
+    'Break the goal into milestones with owners, dependencies, and a short list of risks.',
+  ],
+  [
+    'Iris Tan',
+    'Quality Analyst',
+    'Constructive skeptic',
+    'Find failure modes and prioritize realistic test cases by severity, with expected outcomes.',
+  ],
+];
+const brand = 'GPT-6.3 Astra';
+let state,
+  selected = localStorage.person,
+  page = 0,
+  frame = 0,
+  waiting,
+  recognition,
+  speaking,
+  drawer,
+  disconnected;
+const drafts = new Map();
+const live = () => state.people.filter((p) => !p.fired);
+const person = (id) => state.people.find((p) => p.id === id);
+const chief = () => live().find((p) => p.kind === 'vp');
+const current = () => person(selected);
+const getJob = (id) => state.jobs.find((j) => j.id === id);
+const working = (p) => state.jobs.find((j) => j.agent === p.id && j.status === 'working');
+const resultNames = {
+  delivered: 'Awaiting approval',
+  done: 'Completed',
+  working: 'Working',
+  revision: 'Revision requested',
+  accepted: 'Accepted',
+  failed: 'Failed',
+  retried: 'Retried',
+};
+function faces() {
+  document.querySelectorAll('[data-look]').forEach((el) => avatar(el, +el.dataset.look));
+}
+function notify(message) {
+  if (dialog.open) {
+    $('#error').textContent = message;
+    return;
+  }
+  clearTimeout(waiting);
+  $('#toast').textContent = message;
+  waiting = setTimeout(() => ($('#toast').textContent = ''), 4500);
+}
+function show(title, body, view) {
+  drawer = view;
+  dialog.innerHTML =
+    '<div class="heading"><h2>' +
+    esc(title) +
+    '</h2><button class="right square" type="button" data-action="close" aria-label="Close">' +
+    icon('x') +
+    '</button></div>' +
+    body +
+    '<p id="error" role="alert"></p>';
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  faces();
+}
+function card(p, profile = false) {
+  return `<button class="card ${!profile && p.id === selected ? 'selected' : ''}" data-action="${profile ? 'profile' : 'select'}" data-id="${p.id}">${face(p)}
+  <span class="details"><b>${esc(p.name)}</b><small title="${esc(p.role)}">${esc(p.role)}</small><span class="presence">${dot(working(p))}${working(p) ? 'Working' : 'Available'}</span></span>${profile ? '<span class="right">' + icon('chevron-right') + '</span>' : ''}</button>`;
+}
+function roomPeople() {
+  return live()
+    .slice(page * 4, page * 4 + 4)
+    .map((p) => ({ ...p, working: !!working(p) }));
+}
+function paint() {
+  if (state) drawRoom($('#scene'), roomPeople(), selected, frame++);
+}
+function renderRoom() {
+  const people = roomPeople(),
+    pages = Math.ceil(live().length / 4);
+  $('#floors').innerHTML =
+    pages > 1
+      ? button('prev', '', 'chevron-left', '', 'square') +
+        'Floor ' +
+        (page + 1) +
+        button('next', '', 'chevron-right', '', 'square')
+      : '';
+  $('#labels').innerHTML = spots
+    .map(([x, y], i) => {
+      const p = people[i];
+      if (!p && i !== Math.max(people.length, 2)) return '';
+      return `<button class="${p ? (p.id === selected ? 'chosen' : '') : 'vacant'}" data-action="${p ? 'select' : 'hire'}" data-id="${p?.id || ''}" style="left:${(x - 14) / 4}%;top:${(y - (p ? 64 : 22)) / 2.44}%">${p ? dot(p.working) + esc(first(p).slice(0, 15)) : icon('plus') + 'Hire'}</button>`;
+    })
+    .join('');
+  paint();
+}
+function renderChat() {
+  const p = current(),
+    busy = p && working(p);
+  $('#contact').innerHTML = p
+    ? `<div class="portrait">${face(p)}${dot(busy)}</div><span class="details"><b>${esc(p.name)}</b><small>${esc(p.role)}</small></span><button id="more" data-action="profile" data-id="${p.id}" aria-label="Employee details" title="Employee details">${icon('ellipsis')}</button>`
+    : '<h2>Start your team</h2>';
+  form.classList.toggle('hidden', !p);
+  draft.placeholder = p ? 'Message ' + first(p) + '…' : '';
+  $('#send').disabled = !!busy;
+  const bottom = history.scrollHeight - history.scrollTop - history.clientHeight < 65;
+  let lastDate = '';
+  history.innerHTML = p
+    ? p.messages
+        .map((m, i) => {
+          let stamp = '';
+          if (lastDate !== date(m.time)) {
+            stamp = '<div class="date">' + today(m.time) + '</div>';
+            lastDate = date(m.time);
+          }
+          const action = m.recommendation
+            ? button('candidate', 'Review candidate', 'user-round-plus', i, 'link')
+            : m.error && getJob(m.error)?.status === 'failed'
+              ? button('retry', 'Retry', 'rotate-ccw', m.error, 'link')
+              : m.link
+                ? button('job', 'View task', 'arrow-up-right', m.link, 'link')
+                : m.result && getJob(m.result)?.type !== 'chat'
+                  ? button('job', 'View work', 'arrow-up-right', m.result, 'link')
+                  : '';
+          return (
+            stamp +
+            `<div class="message ${m.sender ? 'mine' : ''}"><div class="bubble rich">${m.sender ? esc(m.text) : rich(m.text)}</div>
+      ${action}<div class="meta">${m.sender && m.sender !== 'You' ? esc(m.sender) + ' · ' : ''}${time(m.time)}
+      ${m.sender || m.error ? '' : `<button title="Read aloud" aria-label="Read aloud" data-action="speak" data-id="${i}">${icon('volume-2')}</button><button title="Copy message" aria-label="Copy message" data-action="copy" data-id="${i}">${icon('copy')}</button>`}</div></div>`
+          );
+        })
+        .join('') + (busy ? '<p class="busy">' + esc(first(p)) + ' is working…</p>' : '')
+    : 'Hire an employee to start a conversation.';
+  if (bottom || history.dataset.agent !== selected || busy) history.scrollTop = history.scrollHeight;
+  history.dataset.agent = selected;
+  $('#quick').innerHTML = p
+    ? (p.kind === 'vp'
+        ? button('plan', 'Who should I hire?', 'user-round-plus')
+        : button('profile', 'View profile', 'contact', p.id)) +
+      button('assign', 'Assign task', 'clipboard-plus', p.id)
+    : button('hire', 'Hire an agent', 'plus');
+}
+function render() {
+  const team = live();
+  if (!team.some((p) => p.id === selected)) {
+    selected = team[0]?.id;
+    page = 0;
+    draft.value = drafts.get(selected) || '';
+  }
+  page = Math.max(0, Math.min(page, Math.ceil(team.length / 4) - 1));
+  $('#model').innerHTML = dot(!state.online) + brand + ' · High';
+  $('#model').title = (state.online ? 'ChatGPT connected' : 'Check ChatGPT login') + ' · High reasoning';
+  $('#count').innerHTML = dot(false) + team.length + ' ' + (team.length === 1 ? 'agent' : 'agents');
+  for (const [section, type] of [
+    ['tasks', 'task'],
+    ['reviews', 'review'],
+  ]) {
+    const count = state.jobs.filter(
+      (j) =>
+        j.type === type &&
+        (j.status === 'delivered' ||
+          j.status === 'working' ||
+          (type === 'review' && j.status === 'done' && j.time > Number(localStorage.lastReview || 0))),
+    ).length;
+    const item = $('nav [data-action="' + section + '"]');
+    item.querySelector('.pill')?.remove();
+    if (count) item.insertAdjacentHTML('beforeend', '<span class="pill">' + count + '</span>');
+  }
+  const start = Math.max(0, Math.floor(team.findIndex((p) => p.id === selected) / 3) * 3);
+  const visible = team.slice(start, start + 3);
+  $('#team').innerHTML =
+    '<div class="section-title"><h2>Your team</h2><span class="pill">' +
+    team.length +
+    '</span><button data-action="team">View all ' +
+    icon('arrow-right') +
+    '</button></div><div class="cards">' +
+    visible.map((p) => card(p)).join('') +
+    (visible.length < 3 ? button('hire', 'Hire agent', 'plus', '', 'card dash') : '') +
+    '</div>';
+  renderRoom();
+  renderChat();
+  faces();
+  if (dialog.open) {
+    if (drawer === 'tasks' || drawer === 'reviews') listJobs(drawer);
+    else if (drawer?.startsWith('job:')) jobDetails(drawer.slice(4));
+    else if (drawer === 'team') teamList();
+  }
+}
+function choose(id) {
+  stopVoice();
+  drafts.set(selected, draft.value);
+  localStorage.person = selected = id;
+  page = Math.floor(live().findIndex((p) => p.id === id) / 4);
+  draft.value = drafts.get(id) || '';
+  resize();
+  dialog.close();
+  render();
+  if (innerWidth <= 780) $('aside').scrollIntoView({ behavior: 'smooth' });
+}
+async function update(data) {
+  const next = await fetch(
+    data ? '/action' : '/state',
+    data
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }
+      : { headers: { 'If-None-Match': String(state?.revision) } },
+  ).catch(() => {
+    throw Error('Cannot reach Deskfolk. Start the local server and try again.');
+  });
+  if (disconnected) {
+    disconnected = false;
+    $('#toast').textContent = '';
+  }
+  if (next.status === 304) return;
+  const fresh = await next.json();
+  if (fresh.error) throw Error(fresh.error);
+  if (state && fresh.revision < state.revision) return fresh.id;
+  const before = currentSafe();
+  state = fresh;
+  render();
+  const last = current()?.messages.findLast((m) => m.result === before?.id);
+  if (
+    before &&
+    before.agent === selected &&
+    last?.result &&
+    localStorage.autoplay === 'true' &&
+    !recognition &&
+    !document.hidden &&
+    last.result !== speaking
+  ) {
+    speaking = last.result;
+    speak(last.text);
+  }
+  return fresh.id;
+}
+function currentSafe() {
+  const p = state && current();
+  return p && working(p);
+}
+function teamList() {
+  show(
+    'Your team',
+    live()
+      .map((p) => card(p, true))
+      .join('') +
+      '<div class="row">' +
+      button('hire', 'Hire agent', 'plus', '', 'primary') +
+      '</div>',
+    'team',
+  );
+}
+function profile(id) {
+  const p = person(id);
+  show(
+    'Employee profile',
+    card(p) +
+      '<div class="line"><b>' +
+      esc(p.trait) +
+      '</b><small>Hired by ' +
+      esc(p.by) +
+      '</small></div><p class="sub">' +
+      esc(p.method) +
+      '</p><p class="sub">' +
+      state.jobs.filter((j) => j.agent === id && j.status === 'accepted').length +
+      ' accepted tasks · ' +
+      brand +
+      ' · High</p><div class="row">' +
+      button('fire', 'Fire', 'user-round-minus', id, 'danger') +
+      (p !== chief() && chief()
+        ? button('review', 'Evaluate', 'chart-no-axes-column', id, 'outline')
+        : '') +
+      button('select', 'Chat', 'message-circle', id, 'primary') +
+      '</div>',
+  );
+}
+function hire(candidate) {
+  const options = [...templates];
+  if (!chief())
+    options.unshift([
+      'Lena Torres',
+      'Vice President',
+      'Decisive strategist',
+      'Lead hiring, review performance and delegate requirements.',
+      'vp',
+    ]);
+  if (!live().some((p) => p.kind === 'bsa'))
+    options.unshift([
+      'Kai Santos',
+      'Business Systems Analyst',
+      'Methodical investigator',
+      'Map workflows and requirements, then write testable acceptance criteria.',
+      'bsa',
+    ]);
+  if (candidate) options.unshift([candidate.name, candidate.role, candidate.trait, candidate.method]);
+  show(
+    candidate ? 'VP recommendation' : 'Hire an agent',
+    `<form id="recruit">
+    <label>Role template<select name="template">${options.map((t, i) => '<option value="' + i + '">' + esc(t[1]) + '</option>').join('')}<option value="-1">Custom role</option></select></label>
+    <div class="row"><canvas class="avatar" data-look="${state.nextLook}"></canvas><label style="flex:1">Name<input name="name" maxlength="40" required></label></div>
+    <label>Role<input name="role" required maxlength="60"></label>
+    <label>Personality<input name="trait" required maxlength="48"></label>
+    <label>How they work<textarea name="method" required maxlength="480"></textarea></label>
+    <div class="row"><small>${brand} · High</small><button class="primary">${icon('user-round-plus')}Hire agent</button></div></form>`,
+  );
+  const f = $('#recruit'),
+    fields = f.elements;
+  function fill() {
+    const t = options[fields.template.value] || ['', '', '', ''];
+    ['name', 'role', 'trait', 'method'].forEach((k, i) => {
+      fields[k].value = t[i];
+      fields[k].readOnly = !!t[4] && i !== 0;
+    });
+  }
+  fields.template.onchange = fill;
+  fill();
+  f.onsubmit = submit(async (d) => {
+    const kind = options[d.template]?.[4];
+    const id = await update({
+      ...d,
+      kind,
+      byVP: !!((candidate && d.template === '0') || kind === 'bsa'),
+      action: 'hire',
+    });
+    choose(id);
+    notify(person(id).name + ' joined your team.');
+  });
+}
+function submit(fn) {
+  return async (e) => {
+    e.preventDefault();
+    const target = e.currentTarget,
+      btn = target.querySelector('.primary');
+    btn.disabled = true;
+    try {
+      await fn(Object.fromEntries(new FormData(target)));
+    } catch (err) {
+      notify(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  };
+}
+function assign(id, review = false) {
+  if (review && !chief()) return notify('Hire a Vice President to run reviews.');
+  const options = live().filter((p) => !review || p !== chief());
+  if (!options.length) return notify('Hire a teammate first.');
+  show(
+    review ? 'Ask the VP to evaluate' : 'Assign a task',
+    `<form id="assignment">
+  <label>${review ? 'Employee' : 'Assign to'}<select name="who">${options.map((p) => `<option value="${p.id}" ${p.id === id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.role)}</option>`).join('')}</select></label>
+  <label>${review ? 'Focus (optional)' : 'Task brief'}<textarea name="brief" placeholder="${review ? 'What should the VP look for?' : 'Describe the outcome, constraints, and what a good result looks like…'}" maxlength="${review ? 2000 : 12000}" ${review ? '' : 'required'}></textarea></label>
+  <p class="sub">${review ? 'Your VP will review up to five recent task deliveries and your feedback.' : 'The result will appear in Tasks and in the employee’s chat.'}</p>
+  <div class="row"><button class="primary">${review ? 'Start review' : 'Assign task'}</button></div></form>`,
+  );
+  $('#assignment').onsubmit = submit(async (d) => {
+    const job = await update({
+      action: 'start',
+      type: review ? 'review' : 'task',
+      agent: review ? chief().id : d.who,
+      subject: review ? d.who : null,
+      brief: d.brief,
+    });
+    jobDetails(job);
+  });
+}
+function listJobs(view) {
+  const review = view === 'reviews',
+    jobs = state.jobs.filter((j) => j.type === (review ? 'review' : 'task'));
+  if (review) {
+    localStorage.lastReview = Date.now();
+    $('nav [data-action="reviews"] .pill')?.remove();
+  }
+  show(
+    review ? 'Reviews' : 'Tasks',
+    `<p class="sub">${review ? 'Your VP starts an evaluation after a revision request or three accepted tasks. You can also request a review after any delivery.' : 'Track assignments, read deliveries and send feedback.'}</p>` +
+      jobs
+        .map(
+          (j) =>
+            `<button class="job" data-action="job" data-id="${j.id}"><span class="line"><small>${esc(person(j.subject || j.agent).name)} · ${today(j.time)}</small><span class="pill">${resultNames[j.status]}</span></span><strong>${esc(j.brief)}</strong></button>`,
+        )
+        .join('') +
+      (!jobs.length ? '<p>No ' + view + ' yet.</p>' : '') +
+      '<div class="row">' +
+      button(
+        review ? 'review' : 'assign',
+        review ? 'New review' : 'New task',
+        'plus',
+        selected,
+        'primary',
+      ) +
+      '</div>',
+    view,
+  );
+}
+function jobDetails(id) {
+  const j = getJob(id),
+    p = person(j.agent),
+    review = j.type === 'review';
+  const controls =
+    j.status === 'delivered' && !p.fired
+      ? button('revise', 'Request revision', 'pencil', id, 'outline') +
+        button('accept', 'Accept', 'check', id, 'primary')
+      : j.status === 'failed' && !p.fired
+        ? button('retry', 'Retry', 'rotate-ccw', j.id, 'primary')
+        : '';
+  show(
+    review ? 'Performance review' : 'Task details',
+    '<div class="line"><b>' +
+      esc(p.name) +
+      '</b><span class="pill">' +
+      resultNames[j.status] +
+      '</span></div><small>Requested by ' +
+      esc(j.source) +
+      ' · ' +
+      today(j.time) +
+      ' ' +
+      time(j.time) +
+      '</small><p class="sub" style="white-space:pre-wrap;overflow-wrap:anywhere">' +
+      esc(j.brief) +
+      '</p>' +
+      (j.result
+        ? '<div class="rich">' +
+          rich(j.result) +
+          '</div>' +
+          button('download', 'Save as Markdown', 'download', id, 'link')
+        : '') +
+      (j.error ? '<p>' + esc(j.error) + '</p>' : '') +
+      (j.feedback ? '<p class="sub">Feedback · ' + esc(j.feedback) + '</p>' : '') +
+      '<div class="row">' +
+      button(review ? 'reviews' : 'tasks', review ? 'Reviews' : 'Tasks', 'arrow-left', '', 'link') +
+      controls +
+      '</div>',
+    'job:' + id,
+  );
+}
+function preferences() {
+  show(
+    'Office settings',
+    `<div class="line"><b>${brand}</b><span class="pill">High reasoning</span></div>
+    <p>${dot(!state.online)} ${state.online ? 'Signed in through ChatGPT' : 'Open Codex and sign in with ChatGPT'}</p>
+    <p class="sub">Agents use your local Codex login and share your subscription limits. Conversations are saved on this computer. Requests and relevant context go to OpenAI.</p>
+    <label class="line">Read new replies aloud<input type="checkbox" id="autoplay" ${localStorage.autoplay === 'true' ? 'checked' : ''}></label>
+    <label>Dictation language<select id="lang"><option value="en-US">English (US)</option><option value="en-PH">English (Philippines)</option><option value="fil-PH">Filipino</option><option value="es-ES">Spanish</option></select></label>
+    <p class="sub">Dictation uses your browser’s speech service, which may process audio online. Edit the transcript before sending. On Windows you can also press Win + H in the message box.</p>
+    <small>Deskfolk ${esc(state.version)}</small>`,
+  );
+  $('#lang').value = localStorage.lang || 'en-US';
+  $('#lang').onchange = (e) => (localStorage.lang = e.target.value);
+  $('#autoplay').onchange = (e) => {
+    localStorage.autoplay = e.target.checked;
+    stopVoice();
+  };
+}
+function resize() {
+  draft.style.height = 'auto';
+  draft.style.height = Math.min(135, draft.scrollHeight) + 'px';
+}
+function stopVoice() {
+  window.speechSynthesis?.cancel();
+  recognition?.abort();
+  recognition = null;
+  $('#mic').classList.remove('live');
+}
+function speak(text) {
+  if (!window.speechSynthesis) return notify('Speech playback is unavailable in this browser.');
+  stopVoice();
+  const speech = new SpeechSynthesisUtterance(text.replace(/[*#_`]/g, ''));
+  speech.lang = localStorage.lang || 'en-US';
+  window.speechSynthesis.speak(speech);
+}
+function listen() {
+  if (recognition) {
+    recognition.stop();
+    return;
+  }
+  draft.focus();
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Speech) return notify('Use Win + H to dictate, or try Chrome.');
+  stopVoice();
+  const rec = new Speech(),
+    prefix = draft.value.trim();
+  rec.lang = localStorage.lang || 'en-US';
+  rec.interimResults = true;
+  rec.onresult = (e) => {
+    if (recognition !== rec) return;
+    draft.value = [prefix, ...Array.from(e.results, (x) => x[0].transcript)]
+      .join(' ')
+      .trim()
+      .slice(0, 12000);
+    resize();
+  };
+  rec.onerror = (e) => {
+    if (e.error !== 'aborted')
+      notify('Dictation unavailable (' + e.error + '). Check microphone access or use Win + H.');
+  };
+  rec.onend = () => {
+    if (recognition === rec) {
+      recognition = null;
+      $('#mic').classList.remove('live');
+    }
+  };
+  rec.start();
+  recognition = rec;
+  $('#mic').classList.add('live');
+}
+async function send(text) {
+  if (!text.trim() || !current() || working(current())) return;
+  stopVoice();
+  const agent = selected;
+  await update({ action: 'start', type: 'chat', agent, brief: text });
+  if (selected === agent && draft.value === text) {
+    draft.value = '';
+    resize();
+  }
+  history.scrollTop = history.scrollHeight;
+}
+async function act(action, id) {
+  switch (action) {
+    case 'office':
+      dialog.close();
+      window.scrollTo(0, 0);
+      break;
+    case 'team':
+      teamList();
+      break;
+    case 'settings':
+      preferences();
+      break;
+    case 'close':
+      dialog.close();
+      break;
+    case 'profile':
+      profile(id);
+      break;
+    case 'select':
+      choose(id);
+      break;
+    case 'hire':
+      hire();
+      break;
+    case 'candidate':
+      hire(current().messages[id].recommendation);
+      break;
+    case 'assign':
+      assign(id);
+      break;
+    case 'review':
+      assign(id, true);
+      break;
+    case 'plan':
+      await send('Who should I hire next? Help me decide based on our goals and current team.');
+      break;
+    case 'tasks':
+    case 'reviews':
+      listJobs(action);
+      break;
+    case 'job':
+      jobDetails(id);
+      break;
+    case 'retry': {
+      const job = await update({ action, id });
+      if (dialog.open) jobDetails(job);
+      break;
+    }
+    case 'accept':
+      await update({ action, id });
+      listJobs('tasks');
+      break;
+    case 'revise':
+      show(
+        'Request revision',
+        '<form id="revision"><label>What needs to change?<textarea name="feedback" maxlength="2000" required></textarea></label><p class="sub">Your feedback goes to the employee. The VP will also initiate a review for a teammate.</p><div class="row"><button class="primary">Send feedback</button></div></form>',
+      );
+      $('#revision').onsubmit = submit(async (d) => {
+        await update({ action, id, ...d });
+        listJobs('tasks');
+      });
+      break;
+    case 'fire':
+      show(
+        'Fire ' + person(id).name + '?',
+        '<p>This removes the agent from the office and ends their chat. Previous work stays on this computer. This cannot be undone.</p><div class="row">' +
+          button('close', 'Cancel') +
+          button('confirmFire', 'Fire agent', 'user-round-minus', id, 'danger right') +
+          '</div>',
+      );
+      break;
+    case 'confirmFire':
+      stopVoice();
+      await update({ action: 'fire', id });
+      dialog.close();
+      notify('Employee removed.');
+      break;
+    case 'copy':
+      await navigator.clipboard.writeText(current().messages[id].text);
+      notify('Message copied');
+      break;
+    case 'listen':
+      listen();
+      break;
+    case 'speak':
+      if (window.speechSynthesis?.speaking) stopVoice();
+      else speak(current().messages[id].text);
+      break;
+    case 'download': {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([getJob(id).result], { type: 'text/markdown' }));
+      a.download = 'Deskfolk-' + id.slice(0, 8) + '.md';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      break;
+    }
+    case 'expand':
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await $('#floor').requestFullscreen();
+      break;
+    case 'prev':
+    case 'next': {
+      const pages = Math.ceil(live().length / 4);
+      page = (page + (action === 'next' ? 1 : -1) + pages) % pages;
+      renderRoom();
+      break;
+    }
+  }
+}
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn || !state) return;
+  const { action, id } = btn.dataset;
+  try {
+    if (document.fullscreenElement && ['hire', 'select'].includes(action))
+      await document.exitFullscreen();
+    await act(action, id);
+  } catch (err) {
+    notify(err.message);
+  }
+});
+form.onsubmit = (e) => {
+  e.preventDefault();
+  send(draft.value).catch((err) => notify(err.message));
+};
+draft.oninput = resize;
+draft.onkeydown = (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    form.requestSubmit();
+  }
+};
+$('nav').innerHTML = menu.map(([a, n, s]) => button(a, n, s, '', a === 'office' ? 'on' : '')).join('');
+for (const [id, name] of Object.entries({
+  mic: 'mic',
+  send: 'send-horizontal',
+  expand: 'maximize',
+  settings: 'settings-2',
+}))
+  $('#' + id).innerHTML = icon(name);
+$('#hire').innerHTML = icon('plus') + 'Hire agent';
+avatar($('.owner'), 4);
+new ResizeObserver(() =>
+  document.documentElement.style.setProperty('--height', $('#workspace').offsetHeight + 'px'),
+).observe($('#workspace'));
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  setInterval(() => {
+    if (!document.hidden) paint();
+  }, 150);
+async function poll() {
+  try {
+    await update();
+  } catch (e) {
+    if (!disconnected) {
+      disconnected = true;
+      $('#toast').textContent = e.message;
+    }
+  }
+  setTimeout(poll, document.hidden ? 5000 : 1400);
+}
+poll();

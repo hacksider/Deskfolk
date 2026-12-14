@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Deskfolk · Your AI office</title>
+    <link rel="icon" href="/logo.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <a class="brand" href="/"><img src="/logo.svg" width="36" alt="" />Deskfolk</a>
+        <nav></nav>
+        <div class="tools">
+          <button id="model" data-action="settings"></button
+          ><button id="settings" data-action="settings" aria-label="Settings" title="Settings"></button
+          ><canvas class="owner" aria-label="Owner"></canvas>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="workspace">
+        <div class="heading">
+          <h1>Office floor</h1>
+          <span id="count"></span><button class="primary" data-action="hire" id="hire"></button>
+        </div>
+        <div id="floor">
+          <div id="stage">
+            <canvas width="400" height="244" id="scene" aria-label="Pixel art office"></canvas>
+            <div id="labels"></div>
+          </div>
+          <div class="control" id="floors"></div>
+          <button
+            class="control"
+            id="expand"
+            data-action="expand"
+            title="Expand office"
+            aria-label="Expand office"
+          ></button>
+        </div>
+        <section id="team"></section>
+      </section>
+      <aside>
+        <div id="contact"></div>
+        <div id="history" role="log" aria-live="polite"></div>
+        <div id="quick"></div>
+        <form id="composer">
+          <textarea id="draft" rows="1" maxlength="12000" aria-label="Message"></textarea>
+          <button
+            type="button"
+            id="mic"
+            data-action="listen"
+            title="Dictate a message"
+            aria-label="Dictate a message"
+          ></button>
+          <button
+            type="submit"
+            id="send"
+            class="primary"
+            title="Send message"
+            aria-label="Send message"
+          ></button>
+        </form>
+      </aside>
+    </main>
+    <dialog></dialog>
+    <div id="toast" role="status"></div>
+  </body>
+</html>

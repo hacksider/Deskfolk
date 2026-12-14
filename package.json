@@ -1,0 +1,19 @@
+{
+  "name": "deskfolk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "dompurify": "^3.5.1",
+    "lucide-static": "^1.91.0",
+    "marked": "^18.4.1"
+  }
+}

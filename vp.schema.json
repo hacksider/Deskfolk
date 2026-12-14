@@ -1,0 +1,68 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "answer": {
+      "type": "string"
+    },
+    "recommendation": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            },
+            "trait": {
+              "type": "string"
+            },
+            "method": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "role",
+            "trait",
+            "method"
+          ]
+        }
+      ]
+    },
+    "delegate": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "brief": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "brief"
+          ]
+        }
+      ]
+    }
+  },
+  "required": [
+    "answer",
+    "recommendation",
+    "delegate"
+  ]
+}
