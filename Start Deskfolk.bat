@@ -1,10 +1,6 @@
 @echo off
-cd /d "%~dp0"
-if not exist node_modules\marked (
-  call npm ci --no-audit --no-fund
-  if errorlevel 1 goto failed
-)
-node server.js --open
-if not errorlevel 1 exit /b
-:failed
-pause
+setlocal
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0windows\Deskfolk.ps1" Start
+set "result=%errorlevel%"
+if not "%result%"=="0" pause
+exit /b %result%

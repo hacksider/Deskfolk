@@ -1,6 +1,7 @@
 node_modules/
 *.log
 screenshots/
+dist/
 
 # Private office records, temporary saves, exports and local backups
 .deskfolk*

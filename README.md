@@ -1,4 +1,4 @@
-# Deskfolk 3.8.1
+# Deskfolk 3.9.0
 
 **Give Mara a project. She’ll put a team on it.** Run a little pixel office on your PC where AI employees plan, build, review and remember their work. The cat has no deadlines.
 
@@ -10,9 +10,21 @@
 
 ## Start on Windows
 
-Clone or download the [source](https://github.com/hacksider/Deskfolk), then double-click **Start Deskfolk.bat**. The launcher needs Node.js 22.13 or newer with npm. It installs the JavaScript packages on first use. Keep the server window open and visit [your office](http://127.0.0.1:4376).
+Clone or download and extract the [source](https://github.com/hacksider/Deskfolk). Pick one double-click option.
+
+| I want to… | Open | What happens |
+| --- | --- | --- |
+| Run this copy | **Start Deskfolk.bat** | Opens [your office](http://127.0.0.1:4376) from this folder. Needs Node.js 22.13+ with npm and downloads missing web assets on first use. |
+| Install for my Windows account | **Install Deskfolk.bat** | Installs into `%LOCALAPPDATA%\Programs\Deskfolk` and adds desktop and Start menu shortcuts. |
+| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-3.9.0.exe`. Copy just the EXE to the other PC and run it. |
+
+**Already have an office?** Use the launcher in its original folder. A separate installation starts with a fresh office because records are keyed to the app location. Keep the console open while people work. Run one copy at a time. Close it after the team finishes before updating.
+
+Both installers check for Node.js, Git and Codex. They use WinGet to fetch missing tools, which can require internet access, license acceptance or administrator permission. If WinGet is unavailable, install the missing tools manually and retry. The source installer and builder use npm to download the locked dependencies.
 
 Sign in to Codex with ChatGPT for AI work. Deskfolk requests **GPT-6.3 Astra** with **high** reasoning. Your account needs access to that model. Git is needed for connected repositories.
+
+**Building and updating.** The builder uses Windows PowerShell 5.1 and the .NET Framework compiler included with Windows. You can also run `npm run build:windows`. The unsigned EXE bundles only selected app files, web assets and their licenses. Git history, credentials, office records and local settings stay out. To update, run the newer installer. To uninstall, close the server and remove the installed Deskfolk folder and both shortcuts. Your office records remain separate.
 
 ## What happens when you give Mara a task?
 
