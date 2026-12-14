@@ -1,9 +1,9 @@
 import { tips } from './learning.js';
+import { position } from './public/positions.js';
 
 function rank(person, author, job) {
   if (person.id === job.agent) return 5;
-  if (/\b(manager|lead|director|head|supervisor)\b/i.test(person.role))
-    return person.team === author?.team ? 0 : 2;
+  if (person.kind !== 'vp' && position(person) > 0) return person.team === author?.team ? 0 : 2;
   if (person.kind === 'vp' || person.id === job.manager) return 1;
   return person.kind === 'bsa' ? 3 : 4;
 }

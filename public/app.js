@@ -1,6 +1,7 @@
 import { interactions } from '/interactions.js';
 import { contributions, tips } from '/learning.js';
 import { rooms, plans, planFor } from './floors.js';
+import { responsibility } from './positions.js';
 import { periods, productivity, scopedTasks } from './productivity.js';
 import { marked } from '/marked.js';
 import purify from '/purify.js';
@@ -606,6 +607,8 @@ function profile(id) {
       (p.placedBy ? ' · Placed by ' + esc(p.placedBy) : '') +
       '</small></div><p class="sub">' +
       esc(p.method) +
+      '</p><p class="sub"><b>Delegation</b> · ' +
+      esc(responsibility(p)) +
       (p.reason ? '</p><p class="sub"><b>Why I joined</b> · ' + esc(p.reason) : '') +
       '</p><p class="sub">' +
       state.jobs.filter((j) => j.agent === id && j.status === 'accepted').length +
@@ -898,7 +901,7 @@ function assign(id, review = false, projectId = '') {
   <label>${review ? 'Employee' : 'Assign to'}<select name="who">${options.map((p) => `<option value="${p.id}" ${p.id === id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.role)}</option>`).join('')}</select></label>
   <label>${review ? 'Focus (optional)' : 'Task brief'}<textarea name="brief" placeholder="${review ? 'What should the VP look for?' : 'Describe the outcome, constraints, and what a good result looks like…'}" maxlength="${review ? 2000 : 12000}" ${review ? '' : 'required'}></textarea></label>
   ${review ? '' : inputs()}
-    <p class="sub">${review ? 'Your VP will review up to five recent task deliveries and your feedback.' : 'Authorized teammates can see the brief and approved inputs during consultations. The VP can also hand off non-project work. Choose Independent work only to keep the assignment with one person.'}</p>
+    <p class="sub">${review ? 'Your VP will review up to five recent task deliveries and your feedback.' : 'Managers and leads can delegate within their team. The VP can delegate across teams. Anyone can request specialist work and combine the results. Choose Independent work only to keep the assignment with one person.'}</p>
   <div class="row"><button class="primary">${review ? 'Start review' : 'Assign task'}</button></div></form>`,
   );
   chooseProject();
@@ -937,7 +940,7 @@ function inputs() {
   const options = taskJobs().filter(
     (j) => !['revision', 'cancelled', 'retried'].includes(j.status),
   );
-  return `<label>Work style<select name="mode"><option value="auto">Consult teammates when helpful</option><option value="solo">Independent work only</option></select></label>
+  return `<label>Work style<select name="mode"><option value="auto">Delegate and collaborate as needed</option><option value="solo">Independent work only</option></select></label>
   ${options.length ? `<details class="requirements"><summary>Prerequisites (optional)</summary><small>Starts automatically after management accepts the selected deliveries.</small><div>${options.map((j) => `<label><input type="checkbox" name="depends" value="${j.id}"><span>${esc(summary(j))}<small>${esc(label(j.agent))} · ${esc(phase(j))}</small></span></label>`).join('')}</div></details>` : ''}`;
 }
 function activity(j) {
@@ -964,11 +967,22 @@ function activity(j) {
       ${issue.resolved ? '<small>' + esc(issue.resolution) + '</small>' : issue.kind === 'failure' ? '' : button('resolve', issue.blocking ? 'Respond and resume' : 'Address risk', 'message-circle', j.id + '/' + index, 'link')}</article>`,
       )
       .join('')}
-    ${links('Prerequisites', upstream)}
+    ${j.requestFor ? links('Requested by ' + esc(label(j.requestedBy)) + ' · ' + esc(j.expertise), [getJob(j.requestFor)]) : ''}
+    ${links(
+      'Team contributions',
+      upstream.filter((x) => x.requestFor === j.id),
+    )}
+    ${links(
+      'Prerequisites',
+      upstream.filter((x) => x.requestFor !== j.id),
+    )}
     ${j.thread.length ? '<h3>Team discussion</h3>' : ''}
     ${j.thread.map((e) => `<div class="exchange">${e.from ? face(person(e.from)) : icon('user-round')}<div><small>${esc(label(e.from))}${e.from !== e.to ? ' → ' + esc(label(e.to)) : ''} · ${esc(e.kind)} · ${time(e.time)}</small><div class="rich">${rich(e.message)}</div></div></div>`).join('')}
     ${j.report ? `<article class="recap"><b>${esc(label(j.agent))} · Report</b><p>${esc(j.report)}</p>${j.next ? '<small>Next step · ' + esc(j.next) + '</small>' : ''}</article>` : ''}
-    ${links('Follow-up tasks', downstream)}
+    ${links(
+      'Follow-up tasks',
+      downstream.filter((x) => x.id !== j.requestFor),
+    )}
     ${['queued', 'waiting', 'blocked', 'failed'].includes(j.status) ? button('stopTask', 'Cancel task', 'circle-x', j.id, 'link') : ''}
   </section>`;
 }
@@ -1556,7 +1570,7 @@ async function act(action, id) {
     case 'stopTask':
       show(
         'Cancel this task?',
-        '<p>Any work depending on this task will pause for your instructions.</p><div class="row">' +
+        '<p>Pending contributions requested by this task will also be cancelled. Dependent tasks will pause for guidance.</p><div class="row">' +
           button('job', 'Keep task', '', id) +
           button('cancel', 'Cancel task', '', id, 'danger right') +
           '</div>',

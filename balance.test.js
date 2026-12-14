@@ -43,7 +43,7 @@ test('VP transfers an assignment once, keeping its ID, inputs, history and appro
   assert.equal(next.status, 'delivered');
 });
 
-test('independent work, Git work, revisions and staff cannot transfer ownership', async () => {
+test('independent work, inaccessible projects, revisions and specialists cannot transfer ownership', async () => {
   const state = newOffice(),
     [vp, bsa] = state.people;
   const office = new Office(

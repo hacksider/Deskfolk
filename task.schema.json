@@ -8,6 +8,21 @@
     "delegate": {
       "type": ["string", "null"]
     },
+    "requests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "team": { "type": "string" },
+          "expertise": { "type": "string" },
+          "brief": { "type": "string" },
+          "permission": { "type": "string", "enum": ["read", "edit"] },
+          "id": { "type": ["string", "null"] }
+        },
+        "required": ["team", "expertise", "brief", "permission", "id"]
+      }
+    },
     "lesson": { "type": ["string", "null"] },
     "reflection": { "type": ["string", "null"] },
     "ownerQuestion": { "type": ["string", "null"] },
@@ -61,5 +76,5 @@
       ]
     }
   },
-  "required": ["answer", "delegate", "lesson", "reflection", "ownerQuestion", "report", "next", "issue", "consult"]
+  "required": ["answer", "delegate", "requests", "lesson", "reflection", "ownerQuestion", "report", "next", "issue", "consult"]
 }

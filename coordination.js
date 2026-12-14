@@ -1,3 +1,4 @@
+import { mayRequest, mayTransfer, routeRequests, targetAllowed } from './routing.js';
 // A task keeps a stable ID while it waits for approvals, asks colleagues and resumes.
 // The current speaker holds a single employee slot only while Codex is running.
 const text = (value, max = 1500) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
@@ -182,6 +183,15 @@ export class TaskBoard {
     const job = this.task(id);
     if (!pending(job) || job.status === 'working')
       throw Error('Only paused or queued tasks can be cancelled.');
+    const contributions = this.jobs.filter(
+      (j) => j.requestFor === id && (pending(j) || j.status === 'delivered'),
+    );
+    if (contributions.some((j) => j.status === 'working'))
+      throw Error('A team contribution is still running. Wait for it to finish before cancelling.');
+    for (const task of [job, ...contributions]) this.markCancelled(task);
+    this.office.schedule();
+  }
+  markCancelled(job) {
     job.status = 'cancelled';
     for (const issue of job.issues)
       if (!issue.resolved) {
@@ -189,7 +199,6 @@ export class TaskBoard {
         issue.resolution = 'Task cancelled';
       }
     this.event(job, null, job.agent, 'Task cancelled by the owner.', 'Cancelled');
-    this.office.schedule();
   }
   // Revisions retain downstream links, while the original delivery remains auditable.
   redirect(oldJob, replacement) {
@@ -236,9 +245,16 @@ export class TaskBoard {
   context(job) {
     const inputs = job.depends.map((id) => {
       const j = this.task(id);
+      // Revision prompts include private corrections and rejected drafts.
+      let original = j;
+      const seen = new Set();
+      while (original.previous && !seen.has(original.id)) {
+        seen.add(original.id);
+        original = this.task(original.previous);
+      }
       return {
         by: this.name(j.agent),
-        brief: text(j.brief, 800),
+        brief: original.previous ? '' : text(original.brief, 800),
         delivery: j.result.slice(0, 12000),
         truncated: j.result.length > 12000,
         report: j.report,
@@ -278,21 +294,86 @@ export class TaskBoard {
     ];
   }
   canDelegate(job, p) {
-    return (
-      p.kind === 'vp' &&
-      job.agent === p.id &&
-      !job.solo &&
-      !job.projectId &&
-      !job.manager &&
-      !job.consult &&
-      !job.previous &&
-      !job.thread.length &&
-      !job.issues.length
+    return mayTransfer(job, p) && this.office.projects.allowed(job.projectId, p.id);
+  }
+  routing(job, p) {
+    const targets = this.canDelegate(job, p)
+      ? this.office.state.people
+          .filter((a) => targetAllowed(this.office, job, p, a))
+          .map((a) => a.id)
+      : [];
+    return [
+      targets.length
+        ? 'You may hand off the whole task once to a qualified direct report. Choose by role, expertise, relevant experience and workload. Use delegate with one of these exact IDs only, explain why in answer and leave requests empty. They own delivery. Prefer delegation for specialist work unless asked to do it yourself. Eligible IDs: ' +
+          JSON.stringify(targets)
+        : 'Set delegate to null. Do not transfer this assignment.',
+      mayRequest(job, p)
+        ? 'When a specialist deliverable is needed, keep ownership and use requests to ask the appropriate team, including another department. Send one batch of up to ' +
+          Math.min(3, 10 - job.depends.length) +
+          ' distinct contributors. Each request needs team (exact roster team), expertise (role or skills), brief (self-contained, up to 3000 characters), permission (read for analysis and ordinary work, edit only for implementation), id (null for automatic skill matching or exact ID for a specific specialist). Exclude yourself and the VP. Only one edit request on an edit task. Work pauses for reviewed results. Integrate the results when you resume. Avoid unnecessary assignments. Use consult for a quick question.'
+        : 'Return requests []. No new supporting tasks.',
+      'When handing off or requesting work, return no edits, consultation, issue or ownerQuestion. Never send private context, unrelated information or credentials. Otherwise use delegate null and requests [].',
+    ];
+  }
+  request(job, p, requests, report) {
+    const assignments = routeRequests(this.office, job, p, requests);
+    job.requested = true;
+    job.status = 'waiting';
+    job.report = text(report, 1000);
+    for (const { person, brief, expertise, permission } of assignments) {
+      const child = this.office.start(person.id, 'task', brief, null, p.name, null, {
+        requestFor: job.id,
+        requestedBy: p.id,
+        expertise,
+        projectId: job.projectId,
+        snapshot: job.git?.base,
+        permission,
+        pushTarget: job.pushTarget,
+        localOnly: job.localOnly,
+        defer: true,
+      });
+      job.depends.push(child.id);
+      this.event(
+        job,
+        p.id,
+        person.id,
+        person.team + ' · ' + expertise + ' — ' + brief,
+        'Team request',
+      );
+      this.note(
+        p,
+        child,
+        'Requested ' + expertise + ' from ' + person.name + ' on ' + person.team + '.',
+      );
+    }
+  }
+  returned(job) {
+    if (!job.requestFor) return;
+    const parent = this.task(job.requestFor);
+    if (!parent.depends.includes(job.id) || parent.status !== 'waiting') return;
+    const requester = this.office.state.people.find((p) => p.id === job.requestedBy && !p.fired);
+    if (!requester || !this.office.projects.allowed(parent.projectId, requester.id)) return;
+    this.event(
+      parent,
+      job.agent,
+      requester.id,
+      job.report || 'Supporting work accepted.',
+      'Team delivery',
+    );
+    this.note(
+      requester,
+      job,
+      this.name(job.agent) + ' returned the reviewed ' + job.expertise + ' work.',
     );
   }
   receive(job, p, response) {
     const { answer, consult, issue } = response;
     const question = text(response.ownerQuestion, 1500);
+    if (response.requests?.length) {
+      if (consult || response.delegate || question || issue)
+        throw Error('Keep supporting work separate from other requests.');
+      return this.request(job, p, response.requests, response.report || answer);
+    }
     if (question && !job.seating) {
       job.report = text(response.report, 1000);
       return this.askOwner(job, p, question);
@@ -301,6 +382,10 @@ export class TaskBoard {
       if (!this.canDelegate(job, p) || response.delegate === p.id || consult || issue)
         throw Error('This assignment cannot be transferred. Retry or choose another teammate.');
       const recipient = this.office.person(response.delegate);
+      if (!targetAllowed(this.office, job, p, recipient))
+        throw Error('This transfer is outside your team, position or project permissions.');
+      if (job.projectId) this.office.projects.activate(job.projectId, recipient.id);
+      job.assignedBy = job.manager || job.requestedBy;
       job.originalAgent = p.id;
       job.agent = recipient.id;
       job.manager = p.id;

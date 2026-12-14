@@ -392,7 +392,7 @@ export class Office {
         /\b(local only|keep (?:it )?local|no push|do not push|don['’]t push|never push)\b/i.test(
           job.brief,
         );
-      if (!manager && !options.previous && /^\/push\s+/i.test(job.brief)) {
+      if (!manager && !options.previous && !options.requestFor && /^\/push\s+/i.test(job.brief)) {
         job.pushTarget = this.projects.pushTarget(project.id);
         job.brief = field(job.brief.replace(/^\/push\s+/i, ''));
       }
@@ -412,6 +412,13 @@ export class Office {
     }
     if (type === 'task') {
       job.previous = options.previous;
+      if (options.requestFor) {
+        job.requestFor = options.requestFor;
+        job.requestedBy = options.requestedBy;
+        job.expertise = options.expertise;
+        if (options.snapshot)
+          job.git = { name: this.projects.get(job.projectId).name, base: options.snapshot };
+      }
       if (job.previous) job.rework = (this.board.task(job.previous).rework || 0) + 1;
       if (options.seating) job.seating = true;
       this.board.init(job, { ...options, depends: this.board.validate(options.depends) });
@@ -427,6 +434,7 @@ export class Office {
     if (job.projectId) this.projects.activate(job.projectId, p.id);
     this.state.jobs.unshift(job);
     p.messages.push(greeting(job.brief, { sender: source, job: job.id }));
+    if (options.defer) return job;
     if (type === 'task') this.schedule();
     else {
       this.save();
@@ -474,16 +482,17 @@ export class Office {
     );
     const team = active(this.state)
       .filter((a) => !project || this.projects.eligible(project.id, a.id))
-      .map(({ id, name, role, kind, team, breakUntil }) => ({
+      .map(({ id, name, role, kind, team, breakUntil, method }) => ({
         id,
         name,
         role,
         kind,
         team,
-        relatedAcceptances: p.kind === 'vp' ? matches.get(id) : undefined,
+        expertise: job.type === 'task' ? method.slice(0, 160) : undefined,
+        relatedAcceptances: p.kind === 'vp' || job.type === 'task' ? matches.get(id) : undefined,
         onBreak: breakUntil > Date.now(),
         pendingTasks:
-          p.kind === 'vp'
+          p.kind === 'vp' || job.type === 'task'
             ? this.state.jobs.filter(
                 (j) =>
                   j.type === 'task' &&
@@ -556,12 +565,7 @@ export class Office {
       );
     }
     if (job.type === 'task') {
-      if (!job.projectId)
-        instructions.push(
-          this.board.canDelegate(job, p)
-            ? 'You may transfer this whole assignment to the best qualified available teammate. Prefer delegation for specialist work unless asked to do it yourself. To transfer, put their exact ID in delegate, explain why briefly in answer and leave consult and issue null. They will get the brief and approved inputs. Do not claim completion. Otherwise delegate must be null.'
-            : 'Set delegate to null. Do not transfer this assignment.',
-        );
+      instructions.push(...this.board.routing(job, p));
       return [...instructions, ...this.board.context(job)].join('\n');
     }
     if (job.type === 'review') {
@@ -716,6 +720,7 @@ export class Office {
     if (accept && tips(job).length) job.learn = learn === true;
     job.decided = Date.now();
     if (accept) this.projects.pushAfterReview(job);
+    if (accept) this.board.returned(job);
     if (!accept) {
       const replacement = this.start(
         p.id,
@@ -736,6 +741,9 @@ export class Office {
           projectId: job.projectId,
           permission: job.permission,
           previous: job.id,
+          requestFor: job.requestFor,
+          requestedBy: job.requestedBy,
+          expertise: job.expertise,
           pushTarget: job.pushTarget,
           localOnly: job.localOnly,
         },

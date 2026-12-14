@@ -389,6 +389,20 @@ export class Projects {
     const info = inspect(root);
     if (info.metadata !== project.metadata || info.path !== root)
       throw Error('Project location changed. Reconnect the repository.');
+    // A single implementation request may advance the snapshot the coordinator inspected.
+    // Consulting and read-only contributions cannot change its starting point.
+    if (job.requested && job.git && !job.git.commit) {
+      const writer = job.depends
+        .map((id) => this.office.board.task(id))
+        .find(
+          (input) =>
+            input.requestFor === job.id &&
+            input.status === 'accepted' &&
+            input.permission === 'edit',
+        );
+      if (writer?.git?.commit)
+        job.git.base = writer.git.reversal ? writer.git.base : writer.git.commit;
+    }
     const base = baseFor(job, this.office, root, info.head);
     const files = list(root, base);
     const edit = !job.consult && job.permission === 'edit' && project.grants[p.id] !== 'read';
@@ -442,7 +456,12 @@ export class Projects {
       if (edits.length && !edit) throw Error('Read-only project tasks cannot change files.');
       if (
         edits.length &&
-        (!result || result.consult || result.issue?.blocking || result.ownerQuestion)
+        (!result ||
+          result.consult ||
+          result.issue?.blocking ||
+          result.ownerQuestion ||
+          result.requests?.length ||
+          result.delegate)
       )
         throw Error('Finish consultation or resolve the blocker before submitting edits.');
       try {

@@ -1,4 +1,4 @@
-# Deskfolk 2.8.0
+# Deskfolk 2.9.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -71,7 +71,11 @@ Learning uses saved work records without retraining the model. Suggesting or reu
 
 ## Working together
 
-Mara sees the current assignment counts when she plans. She favors available specialists and can hand a new non-project assignment from you to one teammate. The task keeps its ID, approved inputs, discussion and approval dependencies. Both interaction histories show the handoff and the new owner reports back. Choose **Independent work only** for personal execution. Revisions stay with the person who delivered. For Git work, use **Plan & delegate** to assign an authorized employee from the start.
+**Assign task** enables collaboration by default. The VP can hand off an entire assignment across teams. Managers, directors, department heads and supervisors can delegate to leads and specialists on their own team. Leads can delegate to specialists on that team. Deskfolk uses the employee’s role title and current team, and shows their authority under **Employee profile → Delegation**. A whole assignment can transfer once before work starts. Its ID, approved inputs, project restrictions and history stay intact. Revisions stay with the person who delivered.
+
+**Team contributions** let any employee request a specific deliverable while retaining responsibility for the final result. For example, assign Theo “Prepare a checkout plan. Ask Design for a flow and Engineering for an API estimate, then combine them.” With the relevant staff in place, Theo can name contributors or ask for a team and specialty. Deskfolk matches role and working method, related accepted work, availability and workload. Open the task to see the linked contributions and their reviews. Each contribution uses normal office requests, including management review. The original employee resumes after all contributions are accepted.
+
+Each assignment allows one batch of up to three contributors within the ten-prerequisite limit. Supporting tasks can consult others but cannot create another batch. Choose **Independent work only** to disable transfers, team requests and consultations. For Git assignments, read-only restrictions and exclusions apply to all handoffs. An edit assignment can request one implementation alongside read-only contributions. The coordinator continues from the reviewed implementation snapshot.
 
 After three VP work turns within 15 minutes, Deskfolk reserves a five-minute break. A task response, consultation reply or performance review counts as one turn. While Mara rests, new task work, consultation requests and automatic reviews wait. Her card shows **On break** and her conversation shows the return time. Direct chat, planning and owner-requested reviews remain available. The server saves the return time and resumes queued work automatically, including after a restart.
 

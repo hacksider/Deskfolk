@@ -20,6 +20,7 @@ const files = {
   '/interactions.js': 'public/interactions.js',
   '/productivity.js': 'public/productivity.js',
   '/floors.js': 'public/floors.js',
+  '/positions.js': 'public/positions.js',
   '/art.js': 'public/art.js',
   '/style.css': 'public/style.css',
   '/logo.svg': 'public/logo.svg',

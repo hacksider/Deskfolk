@@ -59,6 +59,104 @@ const edit = {
   result,
 };
 
+test('a project manager can transfer within the team without increasing project rights', async (t) => {
+  const { office, id, replies, git } = fixture(t);
+  const manager = office.hire({
+    name: 'Sam',
+    role: 'Engineering Manager',
+    trait: 'Clear',
+    method: 'Verify',
+  });
+  const dev = office.hire({
+    name: 'Kai',
+    role: 'Software Engineer',
+    trait: 'Precise',
+    method: 'Test',
+  });
+  office.projects.configure({ id, automatic: true, grants: { [manager.id]: 'read' } });
+  replies.push({ result: { answer: 'Kai can inspect', delegate: dev.id } }, edit);
+  const job = office.start(manager.id, 'task', 'Check sum', null, 'You', null, { projectId: id });
+  await settle();
+  assert.equal(job.agent, dev.id);
+  assert.equal(job.permission, 'read');
+  assert.match(job.error, /Read-only/);
+  assert.equal(git('branch'), '* main');
+});
+test('an approved implementation becomes the requester’s working snapshot without touching main', async (t) => {
+  const { office, id, replies, start, git, calls } = fixture(t);
+  const engineer = office.hire({
+    name: 'Kim',
+    role: 'API Engineer',
+    trait: 'Precise',
+    method: 'Verify additions',
+  });
+  office.projects.configure({ id, automatic: true });
+  const request = {
+    team: 'Engineering',
+    expertise: 'API',
+    brief: 'Fix the addition function',
+    permission: 'edit',
+    id: null,
+  };
+  replies.push(
+    { result: { answer: 'Request implementation', requests: [request] } },
+    read,
+    edit,
+    read,
+    { result: { answer: 'Verified' } },
+  );
+  const parent = start();
+  await settle();
+  assert.equal(parent.status, 'waiting', parent.error);
+  const contribution = office.board.task(parent.depends[0]);
+  assert.equal(contribution.agent, engineer.id);
+  assert.ok(contribution.git.commit, contribution.error);
+  office.decide(contribution.id, true);
+  await settle();
+  assert.equal(parent.status, 'delivered', parent.error);
+  assert.equal(parent.git.base, contribution.git.commit);
+  assert.match(calls.at(-1).prompt, /a\+b/);
+  assert.equal(git('show', 'main:sum.cjs'), 'module.exports = (a,b)=>a-b;');
+});
+
+test('project routing respects read-only work, exclusions and the one-writer limit before activation', async (t) => {
+  const { office, id, dev, git, replies, start } = fixture(t);
+  const engineer = office.hire({
+    name: 'Kim',
+    role: 'API Engineer',
+    trait: 'Precise',
+    method: 'Verify additions',
+  });
+  const second = office.hire({
+    name: 'Kay',
+    role: 'UI Engineer',
+    trait: 'Careful',
+    method: 'Design',
+  });
+  const request = {
+    team: engineer.team,
+    expertise: 'API',
+    brief: 'Fix sum',
+    permission: 'edit',
+    id: engineer.id,
+  };
+  for (const [grants, blocked, requests] of [
+    [{ [dev.id]: 'read' }, [], [request]],
+    [{}, [engineer.id], [request]],
+    [{ [engineer.id]: 'read' }, [], [request]],
+    [{}, [], [request, { ...request, id: second.id }]],
+  ]) {
+    office.projects.configure({ id, automatic: true, grants, blocked });
+    replies.push({ result: { answer: 'Request', requests } });
+    const parent = start();
+    await settle();
+    assert.equal(parent.status, 'failed');
+    assert.deepEqual(parent.depends, []);
+    assert.equal(office.projects.allowed(id, second.id), false);
+  }
+  assert.equal(git('branch'), '* main');
+});
+
 function origin(t, git) {
   const remote = mkdtempSync(join(tmpdir(), 'deskfolk-remote-'));
   t.after(() => rmSync(remote, { recursive: true, force: true }));

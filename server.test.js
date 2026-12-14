@@ -45,6 +45,7 @@ test(
       '/interactions.js',
       '/productivity.js',
       '/floors.js',
+      '/positions.js',
       '/art.js',
       '/marked.js',
       '/purify.js',
