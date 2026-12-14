@@ -66,6 +66,8 @@ function field(value, max = 12000) {
   return value.trim();
 }
 export const active = (state) => state.people.filter((p) => !p.fired);
+const pauseLength = 5 * 60_000;
+const resting = (p) => p?.breakUntil > Date.now();
 
 // Keep straightforward chart requests usable even if Codex is offline.
 function requestedChart(brief) {
@@ -90,6 +92,7 @@ export class Office {
     this.projects = new Projects(this);
     this.board = new TaskBoard(this);
     this.lounge = new Lounge(this);
+    if (this.chief()?.breakUntil) this.resumeAfterBreak(this.chief());
     for (const job of state.jobs) {
       if (job.status === 'working')
         this.fail(job, 'The server restarted before this finished. Retry when ready.');
@@ -106,6 +109,31 @@ export class Office {
   }
   busy(p) {
     return this.state.jobs.some((j) => worker(j) === p.id && j.status === 'working');
+  }
+  resumeAfterBreak(vp) {
+    clearTimeout(this.breakTimer);
+    this.breakTimer = setTimeout(
+      () => {
+        if (this.chief() !== vp) return;
+        if (resting(vp)) return this.resumeAfterBreak(vp);
+        delete vp.breakUntil;
+        this.schedule();
+        this.autoReview();
+      },
+      Math.max(0, vp.breakUntil - Date.now()),
+    );
+    this.breakTimer.unref();
+  }
+  trackTurn(vp) {
+    if (resting(vp)) return;
+    const now = Date.now();
+    vp.turns = (vp.turns || []).filter((t) => t > now - 15 * 60_000);
+    vp.turns.push(now);
+    if (vp.turns.length >= 3) {
+      vp.turns = [];
+      vp.breakUntil = now + pauseLength;
+      this.resumeAfterBreak(vp);
+    }
   }
   prepareHire(data, recruits = []) {
     let profile;
@@ -298,9 +326,9 @@ export class Office {
         job.permission !== 'edit' || project.grants[p.id] === 'edit',
         'This assignment requires edit access.',
       );
-      job.previous = options.previous;
     }
     if (type === 'task') {
+      job.previous = options.previous;
       if (options.seating) job.seating = true;
       this.board.init(job, { ...options, depends: this.board.validate(options.depends) });
       for (const id of job.depends) {
@@ -327,7 +355,7 @@ export class Office {
     for (const job of [...this.state.jobs].reverse()) {
       if (job.type !== 'task' || !this.board.ready(job)) continue;
       const p = this.person(worker(job));
-      if (this.busy(p)) continue;
+      if (this.busy(p) || resting(p)) continue;
       job.status = 'working';
       runs.push([job, p]);
     }
@@ -354,12 +382,25 @@ export class Office {
     const project = job.projectId && this.projects.require(job.projectId, p.id);
     const team = active(this.state)
       .filter((a) => !project || project.grants[a.id])
-      .map(({ id, name, role, kind, team }) => ({
+      .map(({ id, name, role, kind, team, breakUntil }) => ({
         id,
         name,
         role,
         kind,
         team,
+        onBreak: breakUntil > Date.now(),
+        pendingTasks:
+          p.kind === 'vp'
+            ? this.state.jobs.filter(
+                (j) =>
+                  j.type === 'task' &&
+                  j.id !== job.id &&
+                  pending(j) &&
+                  worker(j) === id &&
+                  this.projects.allowed(j.projectId, p.id) &&
+                  (!project || j.projectId === project.id),
+              ).length
+            : undefined,
         permission: project?.grants[id],
       }));
     const context = p.messages
@@ -409,7 +450,15 @@ export class Office {
           '. Only listed employees have access. Assign implementation only to edit-enabled employees. Do not disclose source or credentials in reports.',
       );
     }
-    if (job.type === 'task') return [...instructions, ...this.board.context(job)].join('\n');
+    if (job.type === 'task') {
+      if (!job.projectId)
+        instructions.push(
+          this.board.canDelegate(job, p)
+            ? 'You may transfer this whole assignment to the best qualified available teammate. Prefer delegation for specialist work unless asked to do it yourself. To transfer, put their exact ID in delegate, explain why briefly in answer and leave consult and issue null. They will get the brief and approved inputs. Do not claim completion. Otherwise delegate must be null.'
+            : 'Set delegate to null. Do not transfer this assignment.',
+        );
+      return [...instructions, ...this.board.context(job)].join('\n');
+    }
     if (job.type === 'review') {
       const evidence = this.evidence(job.subject)
         .slice(0, 5)
@@ -425,6 +474,7 @@ export class Office {
       );
     } else if (p.kind === 'vp') {
       instructions.push(
+        'Maintain a sustainable workload. Delegate execution to qualified teammates first, taking their pendingTasks into account. Keep at most one step for yourself for executive decisions or if the owner asks. Prefer people off break. During your break delegate all new execution and avoid assigning yourself tasks. Tasks and consultation requests to a resting VP wait until they return.',
         'Manage team floors. Each named team has a separate floor, divided into rooms of four automatically. When hiring, seat each new person via placements [{id:"new:1",team:"Engineering"}]. Reuse team names where appropriate. For owner requests to organize or move staff, use placements with exact employee IDs and team names up to 32 characters. Leave unrelated employees in place. Otherwise placements [].',
         project || job.advice
           ? 'Set organizer to null. Do not delegate office management.'
@@ -511,6 +561,7 @@ export class Office {
       if (job.type === 'chat' && p.kind === 'vp') job.productivity = requestedChart(job.brief);
       this.fail(job, e.message);
     }
+    if (p.kind === 'vp' && job.type !== 'chat') this.trackTurn(p);
     this.schedule();
     this.autoReview();
   }
@@ -562,7 +613,7 @@ export class Office {
   }
   autoReview() {
     const chief = this.chief();
-    if (!chief || this.busy(chief)) return;
+    if (!chief || this.busy(chief) || resting(chief)) return;
     for (const p of active(this.state)) {
       if (p === chief) continue;
       const last = this.state.jobs.find((j) => j.subject === p.id)?.time || 0;

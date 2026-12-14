@@ -30,6 +30,7 @@ const button = (action, title, symbol = '', id = '', style = '') =>
 const dot = (busy) => '<i class="dot ' + (busy ? 'off' : '') + '"></i>';
 const face = (p) => `<canvas class="avatar" data-look="${p.look}"></canvas>`;
 const first = (p) => p.name.split(' ')[0];
+const onBreak = (p) => p?.breakUntil > Date.now();
 const time = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const date = (t) =>
   new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
@@ -134,7 +135,7 @@ function show(title, body, view) {
 }
 function card(p, profile = false) {
   return `<button class="card ${!profile && p.id === selected ? 'selected' : ''}" data-action="${profile ? 'profile' : 'select'}" data-id="${p.id}">${face(p)}
-  <span class="details"><b>${esc(p.name)}</b><small title="${esc(p.role)}">${esc(p.role)}</small><span class="presence">${dot(working(p))}${working(p) ? 'Working' : 'Available'}</span></span>${profile ? '<span class="right">' + icon('chevron-right') + '</span>' : ''}</button>`;
+  <span class="details"><b>${esc(p.name)}</b><small title="${esc(p.role)}">${esc(p.role)}</small><span class="presence">${dot(working(p) || onBreak(p))}${working(p) ? 'Working' : onBreak(p) ? 'On break' : 'Available'}</span></span>${profile ? '<span class="right">' + icon('chevron-right') + '</span>' : ''}</button>`;
 }
 function roomPeople() {
   return (layout[page]?.people || []).map((p) => ({ ...p, working: !!working(p) }));
@@ -165,7 +166,7 @@ function renderRoom() {
       const recent = state.breaks?.at(-1);
       const social =
         p && recent?.pair.includes(p.id) && (recent.pending || Date.now() - recent.time < 12000);
-      return `<button class="${p ? (p.id === selected ? 'chosen' : '') : 'vacant'}" data-action="${p ? 'select' : 'hire'}" data-id="${p?.id || ''}" style="left:${(x - 14) / 4}%;top:${(y - (p ? 64 : 22)) / 2.44}%">${p ? dot(p.working) + esc(first(p).slice(0, 15)) : icon('plus') + 'Hire'}${social ? '<span aria-hidden="true" class="coffee-icon">' + icon('coffee') + '</span>' : ''}</button>`;
+      return `<button class="${p ? (p.id === selected ? 'chosen' : '') : 'vacant'}" data-action="${p ? 'select' : 'hire'}" data-id="${p?.id || ''}" style="left:${(x - 14) / 4}%;top:${(y - (p ? 64 : 22)) / 2.44}%">${p ? dot(p.working || onBreak(p)) + esc(first(p).slice(0, 15)) : icon('plus') + 'Hire'}${social || onBreak(p) ? '<span aria-hidden="true" class="coffee-icon">' + icon('coffee') + '</span>' : ''}</button>`;
     })
     .join('');
   paint();
@@ -272,7 +273,7 @@ function renderChat() {
     busy = p && working(p);
   renderConversations(p);
   $('#contact').innerHTML = p
-    ? `<div class="portrait">${face(p)}${dot(busy)}</div><span class="details"><b>${esc(p.name)}</b><small>${esc(p.role)}</small></span><button id="more" data-action="profile" data-id="${p.id}" aria-label="Employee details" title="Employee details">${icon('ellipsis')}</button>`
+    ? `<div class="portrait">${face(p)}${dot(busy || onBreak(p))}</div><span class="details"><b>${esc(p.name)}</b><small>${onBreak(p) ? 'On break until ' + time(p.breakUntil) + ' · Chat open' : esc(p.role)}</small></span><button id="more" data-action="profile" data-id="${p.id}" aria-label="Employee details" title="Employee details">${icon('ellipsis')}</button>`
     : '<h2>Start your team</h2>';
   form.classList.toggle('hidden', !p);
   draft.placeholder = p ? 'Message ' + first(p) + '…' : '';
@@ -773,7 +774,7 @@ function assign(id, review = false, projectId = '') {
   <label>${review ? 'Employee' : 'Assign to'}<select name="who">${options.map((p) => `<option value="${p.id}" ${p.id === id ? 'selected' : ''}>${esc(p.name)} · ${esc(p.role)}</option>`).join('')}</select></label>
   <label>${review ? 'Focus (optional)' : 'Task brief'}<textarea name="brief" placeholder="${review ? 'What should the VP look for?' : 'Describe the outcome, constraints, and what a good result looks like…'}" maxlength="${review ? 2000 : 12000}" ${review ? '' : 'required'}></textarea></label>
   ${review ? '' : inputs()}
-  <p class="sub">${review ? 'Your VP will review up to five recent task deliveries and your feedback.' : 'You and an authorized VP receive reports. Consultations share this brief and approved inputs with authorized teammates.'}</p>
+    <p class="sub">${review ? 'Your VP will review up to five recent task deliveries and your feedback.' : 'Authorized teammates can see the brief and approved inputs during consultations. The VP can also hand off non-project work. Choose Independent work only to keep the assignment with one person.'}</p>
   <div class="row"><button class="primary">${review ? 'Start review' : 'Assign task'}</button></div></form>`,
   );
   chooseProject();
@@ -799,9 +800,11 @@ const summary = (j) => {
   return title.length > 125 ? title.slice(0, 122) + '…' : title;
 };
 const phase = (j) =>
-  j.consult && ['working', 'queued'].includes(j.status)
-    ? 'Asking ' + first(person(j.consult.agent))
-    : resultNames[j.status];
+  j.status === 'queued' && onBreak(person(j.consult?.agent || j.agent))
+    ? 'Queued until ' + time(person(j.consult?.agent || j.agent).breakUntil)
+    : j.consult && ['working', 'queued'].includes(j.status)
+      ? 'Asking ' + first(person(j.consult.agent))
+      : resultNames[j.status];
 function inputs() {
   const options = taskJobs().filter(
     (j) => !['revision', 'cancelled', 'retried'].includes(j.status),
@@ -1105,6 +1108,8 @@ function preferences() {
     `<div class="line"><b>${brand}</b><span class="pill">High reasoning</span></div>
     <p>${dot(!state.online)} ${state.online ? 'Signed in through ChatGPT' : 'Open Codex and sign in with ChatGPT'}</p>
     <p class="sub">Agents use your local Codex login and share your subscription limits. Conversations are saved on this computer. Requests and relevant context go to OpenAI.</p>
+    <div class="line"><b>VP breaks</b><span class="pill">${onBreak(chief()) ? 'Until ' + time(chief().breakUntil) : '5 minutes'}</span></div>
+    <small>After three work turns in 15 minutes, the VP pauses tasks, consultations and automatic reviews. You can still chat and delegate.</small>
     <label class="line">VP can hire<input type="checkbox" id="vpHiring" ${state.requireApproval ? '' : 'checked'}></label>
     <small>Your VP can hire up to three AI employees per request and assign them work. Only you can grant Git access or fire employees.</small>
     <label class="line">Automatic office banter<input type="checkbox" id="banter" ${state.quiet ? '' : 'checked'}></label>

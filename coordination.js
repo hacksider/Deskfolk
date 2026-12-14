@@ -236,8 +236,35 @@ export class TaskBoard {
       'Assignment for ' + this.name(job.agent) + ': ' + job.brief,
     ];
   }
+  canDelegate(job, p) {
+    return (
+      p.kind === 'vp' &&
+      job.agent === p.id &&
+      !job.solo &&
+      !job.projectId &&
+      !job.manager &&
+      !job.consult &&
+      !job.previous &&
+      !job.thread.length &&
+      !job.issues.length
+    );
+  }
   receive(job, p, response) {
     const { answer, consult, issue } = response;
+    if (response.delegate) {
+      if (!this.canDelegate(job, p) || response.delegate === p.id || consult || issue)
+        throw Error('This assignment cannot be transferred. Retry or choose another teammate.');
+      const recipient = this.office.person(response.delegate);
+      job.originalAgent = p.id;
+      job.agent = recipient.id;
+      job.manager = p.id;
+      job.source = p.name;
+      job.status = 'queued';
+      this.event(job, p.id, recipient.id, text(answer, 1000), 'Delegation');
+      this.note(p, job, 'Delegated to ' + recipient.name + '. ' + text(answer, 1000), true);
+      recipient.messages.push({ time: Date.now(), sender: p.name, job: job.id, text: job.brief });
+      return;
+    }
     const owner = this.office.person(job.agent);
     const report = text(response.report, 1000) || text(answer, 400);
     const helper = job.consult;

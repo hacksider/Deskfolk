@@ -13,7 +13,10 @@ export function interactions(state, id, filter = 'all') {
       const add = (from, to, message, time, kind) => {
         if ((from === id || to === id) && message) lines.push({ from, to, message, time, kind });
       };
-      add(task.manager || null, task.agent, task.brief, task.time, 'Assignment');
+      if (task.originalAgent) {
+        add(null, task.originalAgent, task.brief, task.time, 'Assignment');
+        add(task.originalAgent, task.agent, task.brief, task.time, 'Handoff');
+      } else add(task.manager || null, task.agent, task.brief, task.time, 'Assignment');
       for (const event of task.thread || [])
         add(event.from, event.to, event.message, event.time, event.kind);
       for (const issue of task.issues || []) {

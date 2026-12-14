@@ -5,6 +5,9 @@
     "answer": {
       "type": "string"
     },
+    "delegate": {
+      "type": ["string", "null"]
+    },
     "report": {
       "type": "string"
     },
@@ -30,11 +33,7 @@
               "type": "string"
             }
           },
-          "required": [
-            "topic",
-            "blocking",
-            "message"
-          ]
+          "required": ["topic", "blocking", "message"]
         }
       ]
     },
@@ -54,19 +53,10 @@
               "type": "string"
             }
           },
-          "required": [
-            "id",
-            "question"
-          ]
+          "required": ["id", "question"]
         }
       ]
     }
   },
-  "required": [
-    "answer",
-    "report",
-    "next",
-    "issue",
-    "consult"
-  ]
+  "required": ["answer", "delegate", "report", "next", "issue", "consult"]
 }

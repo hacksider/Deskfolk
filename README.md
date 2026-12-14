@@ -1,4 +1,4 @@
-# Deskfolk 1.6.0
+# Deskfolk 1.7.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -43,6 +43,10 @@ Click an employee at their desk or on their team card to open **Interactions**. 
 For a fresh exchange, choose **Coffee break**, a teammate and a topic. **Start break** makes two GPT-6.3 Astra requests through your subscription. Each employee speaks in their own voice and the second sees the opening line. Both participants keep the conversation in their history. Coffee breaks use character information only, stay out of task reports and reviews, and never hold up assignments.
 
 ## Working together
+
+Mara sees the current assignment counts when she plans. She favors available specialists and can hand a new non-project assignment from you to one teammate. The task keeps its ID, approved inputs, discussion and approval dependencies. Both interaction histories show the handoff and the new owner reports back. Choose **Independent work only** for personal execution. Revisions stay with the person who delivered. For Git work, use **Plan & delegate** to assign an authorized employee from the start.
+
+After three VP work turns within 15 minutes, Deskfolk reserves a five-minute break. A task response, consultation reply or performance review counts as one turn. While Mara rests, new task work, consultation requests and automatic reviews wait. Her card shows **On break** and her conversation shows the return time. Direct chat, planning and owner-requested reviews remain available. The server saves the return time and resumes queued work automatically, including after a restart.
 
 Give Mara a project in chat. Try “Ask Theo to define a pickup time rule. Draft an announcement once I approve the rule. In parallel, write a list of launch risks.” Mara can assign up to five tasks per plan. A task runs when its employee is available and you have accepted each prerequisite. Independent work runs in parallel across employees. Revisions update waiting tasks to use the revised delivery.
 
