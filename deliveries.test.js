@@ -25,6 +25,12 @@ test('management resolves a blocker then evaluates reported risks without an own
   assert.equal(job.status, 'accepted');
   assert.equal(job.issues.length, 2);
   assert.ok(job.issues.every((i) => i.resolvedBy === vp.id && i.resolved));
+  assert.deepEqual(
+    job.issues.map((i) => i.signoff.outcome),
+    ['Proceed with safeguards', 'Risk accepted'],
+  );
+  assert.ok(job.issues.every((i) => i.signoff.by === vp.id && i.signoff.time && i.signoff.reason));
+  assert.match(job.completion.text, /Risk decisions.*Mara/);
   assert.equal(job.thread[0].from, vp.id);
 });
 test('unsafe work stays on hold and an owner question is never answered by management', async () => {
@@ -50,8 +56,99 @@ test('unsafe work stays on hold and an owner question is never answered by manag
   await settle();
   assert.equal(reviews, 1);
   assert.equal(hold.issues[0].kind, 'safety');
+  assert.equal(hold.issues[0].signoff.outcome, 'Safety hold');
+  assert.equal(hold.issues[0].resolved, undefined);
+  assert.equal(question.issues[0].signoff, undefined);
   assert.equal(question.issues[0].kind, 'question');
   assert.equal(question.status, 'blocked');
+});
+
+test('a team manager records a signed risk disposition before releasing dependent work', async () => {
+  const state = newOffice();
+  const [, analyst] = state.people;
+  const office = new Office(
+    state,
+    () => {},
+    async (prompt, mode) => {
+      if (mode === 'decision')
+        return { accept: true, answer: 'Pilot only. Use synthetic records.' };
+      return { answer: 'Ready', issue: { message: 'Pilot data only', blocking: false } };
+    },
+    { managed: true },
+  );
+  const lead = office.hire({
+    name: 'Ali',
+    role: 'Product Manager',
+    method: 'Check scope',
+    trait: 'Practical',
+  });
+  lead.team = analyst.team;
+  const job = office.start(analyst.id, 'task', 'Review pilot');
+  await settle();
+  const signed = job.issues[0].signoff;
+  assert.equal(signed.name, lead.name);
+  assert.equal(signed.role, lead.role);
+  assert.equal(signed.by, lead.id);
+  assert.equal(signed.outcome, 'Risk accepted');
+  assert.equal(job.status, 'accepted');
+  office.rename(lead.id, 'Ari');
+  assert.equal(signed.name, 'Ali');
+});
+
+test('outstanding risks on older deliveries receive one separate decision without repeating work', async () => {
+  for (const accept of [true, false]) {
+    const state = newOffice();
+    const [vp, analyst] = state.people;
+    const original = new Office(
+      state,
+      () => {},
+      async () => ({
+        answer: 'Scope checked',
+        issue: { blocking: false, message: 'Sandbox only' },
+      }),
+    );
+    const task = original.start(analyst.id, 'task', 'Check the scope');
+    await settle();
+    original.decide(task.id, true);
+    const decided = task.decided;
+    let calls = 0;
+    const check = async (prompt, mode) => {
+      calls++;
+      assert.equal(mode, 'decision');
+      assert.match(prompt, /Sandbox only/);
+      return { accept, answer: 'Limit the pilot to test accounts.' };
+    };
+    new Office(state, () => {}, check, { managed: true });
+    await settle();
+    new Office(structuredClone(state), () => {}, check, { managed: true });
+    await settle();
+    assert.equal(calls, 1);
+    assert.equal(task.status, 'accepted');
+    assert.equal(task.decided, decided);
+    assert.equal(task.issues[0].signoff.by, vp.id);
+    assert.equal(task.issues[0].signoff.outcome, accept ? 'Risk accepted' : 'Risk declined');
+    assert.equal(!!task.issues[0].resolved, accept);
+  }
+});
+
+test('a specialist cannot sign off their own risk when there is no independent manager', async () => {
+  const state = newOffice();
+  const [vp, analyst] = state.people;
+  vp.fired = Date.now();
+  const office = new Office(
+    state,
+    () => {},
+    async () => ({
+      answer: 'Ready',
+      issue: { message: 'Unverified limit', blocking: false },
+    }),
+    { managed: true },
+  );
+  const job = office.start(analyst.id, 'task', 'Check');
+  await settle();
+  assert.match(job.reviewError, /separate manager/);
+  assert.equal(job.status, 'delivered');
+  assert.equal(job.issues[0].signoff, undefined);
 });
 
 function managed(review) {

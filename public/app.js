@@ -1218,6 +1218,38 @@ function inputs() {
   return `<label>Work style<select name="mode"><option value="auto">Delegate and collaborate as needed</option><option value="solo">Independent work only</option></select></label>
   ${options.length ? `<details class="requirements"><summary>Prerequisites (optional)</summary><small>Starts automatically after management accepts the selected deliveries.</small><div>${options.map((j) => `<label><input type="checkbox" name="depends" value="${j.id}"><span>${esc(summary(j))}<small>${esc(label(j.agent))} · ${esc(phase(j))}</small></span></label>`).join('')}</div></details>` : ''}`;
 }
+function riskSignature(issue) {
+  const s = issue.signoff;
+  return s && [s.outcome, s.name, s.role, today(s.time), time(s.time)].join(' · ');
+}
+function issueDetails(job, issue, index) {
+  const signed = riskSignature(issue);
+  const question = issue.kind === 'question';
+  const pending = issue.kind === 'issue' && !signed && !issue.resolved;
+  const heading =
+    signed ||
+    (issue.resolved
+      ? 'Resolved'
+      : question
+        ? 'Question for you'
+        : pending
+          ? 'Awaiting manager sign-off'
+          : issue.blocking
+            ? 'Blocked'
+            : 'Risk');
+  const response = question
+    ? 'Answer question'
+    : issue.blocking
+      ? 'Provide new information'
+      : 'Add resolution';
+  return `<article class="notice ${issue.resolved ? 'resolved' : ''}">
+    <b>${esc(heading)}</b>
+    <p>${esc(label(issue.from))} · ${esc(issue.message)}</p>
+    ${signed ? '<p>' + esc(issue.signoff.reason) + '</p>' : ''}
+    ${issue.resolved && issue.resolution !== issue.signoff?.reason ? '<small>' + esc(issue.resolution) + '</small>' : ''}
+    ${!issue.resolved && !pending && issue.kind !== 'failure' ? button('resolve', response, 'message-circle', job.id + '/' + index, 'link') : ''}
+    </article>`;
+}
 function activity(j) {
   if (j.type !== 'task') return '';
   const upstream = j.depends.map(getJob);
@@ -1234,15 +1266,7 @@ function activity(j) {
       : '';
   return `<section class="activity">
     ${accountability(j)}
-    ${j.issues
-      .map(
-        (
-          issue,
-          index,
-        ) => `<article class="notice ${issue.resolved ? 'resolved' : ''}"><b>${esc(label(issue.from))} · ${issue.resolved ? 'Resolved' : issue.kind === 'question' ? 'Question for you' : issue.blocking ? 'Blocked' : 'Risk'}</b><p>${esc(issue.message)}</p>
-      ${issue.resolved ? '<small>' + esc(issue.resolution) + '</small>' : issue.kind === 'failure' ? '' : button('resolve', issue.blocking ? 'Respond and resume' : 'Address risk', 'message-circle', j.id + '/' + index, 'link')}</article>`,
-      )
-      .join('')}
+    ${j.issues.map((issue, index) => issueDetails(j, issue, index)).join('')}
     ${j.requestFor ? links('Requested by ' + esc(label(j.requestedBy)) + ' · ' + esc(j.expertise), [getJob(j.requestFor)]) : ''}
     ${links(
       'Team contributions',
@@ -1438,6 +1462,10 @@ function reports() {
       ${face(person(j.agent))}
       <span><b>${esc(label(j.agent))}</b>${accountability(j)}<small>${esc(phase(j))} · ${today(j.completed || j.time)} · ${time(j.completed || j.time)}</small>
       <strong>${esc(summary(j))}</strong>
+      ${j.issues
+        .filter((i) => i.signoff)
+        .map((i) => '<small>' + esc(riskSignature(i)) + '</small>')
+        .join('')}
       ${openIssues(j)
         .map(
           (i) =>
@@ -1477,7 +1505,17 @@ function exportReports() {
     for (const e of j.thread) lines.push(label(e.from) + ' → ' + label(e.to) + ' · ' + e.message);
     if (j.report) lines.push(j.report);
     if (j.next) lines.push('Next step · ' + j.next);
-    for (const i of j.issues)
+    for (const i of j.issues) {
+      if (i.signoff)
+        lines.push(
+          [
+            i.signoff.outcome,
+            i.signoff.name,
+            i.signoff.role,
+            new Date(i.signoff.time).toISOString(),
+            i.signoff.reason,
+          ].join(' · '),
+        );
       lines.push(
         (i.resolved ? 'Resolved' : i.blocking ? 'Blocked' : 'Risk') +
           ' · ' +
@@ -1485,8 +1523,9 @@ function exportReports() {
           ' · ' +
           i.message +
           ' ' +
-          (i.resolution || ''),
+          (i.resolution !== i.signoff?.reason ? i.resolution || '' : ''),
       );
+    }
   }
   return lines.join('\n\n');
 }

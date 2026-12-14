@@ -318,7 +318,7 @@ export class TaskBoard {
       'This is tracked work. Return answer (the actual work or useful progress), report (one or two concrete first-person sentences on what you accomplished or found), next (specific next step), issue and consult. Use null for unused fields. Speak naturally in your own voice. No invented interactions. Never include private chat or evaluation details in shared content.',
       'If you need a decision only the owner can make, ask them directly in ownerQuestion. Ask one specific question, with a recommended option when useful. This pauses work. Return no edits, delegation, consultation or issue in that turn. Otherwise use null. Never request secrets. Check answered questions and decisions before asking. A consultant, including the VP, may ask the owner before replying and must relay the resulting guidance to the requester.',
       'On final delivery or a completed consultation reply, reflect on what the exchange, approved inputs, feedback or a resolved problem taught you. In reflection, give yourself a concrete adjustment for next time. In lesson, suggest a distinct transferable technique for teammates to review. At most 200 characters each. Omit names, code, private details, task text, credentials and project identifiers. Return null for each without real evidence or while waiting for help. Never quote private memory in team outputs.',
-      'Surface concrete problems in issue {topic,message,blocking}. Use a short stable topic slug and reuse the exact topic for an existing concern. Describe impact and a practical remedy. Set blocking true only if you cannot finish without an owner decision or missing input. Otherwise complete useful work and flag the risk. Leave issue null for previously reported problems unless escalating or adding new evidence.',
+      'Managers own all risk decisions and sign-offs. Never ask the owner for risk approval. Report concrete risks in issue {topic,message,blocking}. Use a stable topic slug. Describe impact, evidence, uncertainties and safeguards. Set blocking true if management must decide before work can continue safely. Otherwise finish useful work and flag the risk for delivery review. Leave issue null for previously reported problems unless escalating or adding new evidence. Reserve ownerQuestion for essential missing facts only.',
       job.consult
         ? 'You are helping ' +
           this.name(job.agent) +
@@ -463,10 +463,14 @@ export class TaskBoard {
       (step) => this.name(step.agent) + ' · ' + short(step.report || step.result, 180),
     );
     const followUp = steps.filter((j) => j.git?.pushError || j.issues.some((i) => !i.resolved));
+    const signed = steps.flatMap((j) => j.issues.map((i) => i.signoff)).filter(Boolean);
     const lines = [
       'Completed · ' + title,
       ...outcomes,
       job.decisionNote && 'Review · ' + short(job.decisionNote, 200),
+      signed.length &&
+        'Risk decisions · ' +
+          [...new Set(signed.map((s) => s.name + ' — ' + s.outcome))].join(', '),
       job.next && 'Next · ' + short(job.next, 140),
       followUp.length && 'Open issues remain. See the task details.',
     ].filter(Boolean);

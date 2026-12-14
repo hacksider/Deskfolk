@@ -101,7 +101,7 @@ function dispatch(d) {
       return office.board.readCompletion(d.id);
     case 'retryReview': {
       const job = office.board.task(d.id);
-      if (!job.reviewError || !['delivered', 'blocked'].includes(job.status))
+      if (!job.reviewError || !['delivered', 'blocked', 'accepted'].includes(job.status))
         throw Error('No interrupted review.');
       delete job.reviewError;
       return office.schedule();
