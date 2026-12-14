@@ -4,6 +4,29 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { Office, newOffice } from './office.js';
 import { interactions } from './public/interactions.js';
 
+test('owner decisions clear holds individually and never bypass prerequisites', async () => {
+  const { office, bsa, assign, calls } = team();
+  const input = assign(bsa, 'Prerequisite');
+  await settle();
+  const job = assign(bsa, 'Finish', { depends: [input.id] });
+  office.board.flag(job, bsa.id, 'Budget', true);
+  office.board.flag(job, bsa.id, 'Location', true, 'safety');
+  job.reviewError = 'Interrupted';
+  office.board.resolve(job.id, 0, 'Budget supplied');
+  assert.equal(job.status, 'blocked');
+  assert.equal(job.reviewError, undefined);
+  office.board.resolve(job.id, 1, 'Location verified');
+  assert.equal(job.status, 'waiting');
+  job.status = 'blocked'; // Stale saved status after the final decision.
+  office.schedule();
+  assert.equal(job.status, 'waiting');
+  office.decide(input.id, true);
+  await settle();
+  assert.equal(job.status, 'delivered');
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].prompt, /Location verified/);
+});
+
 test('accepted long matrices retain their final scenarios within the shared input budget', async () => {
   const { bsa, assign, office } = team();
   const input = assign(bsa, 'Write a matrix');

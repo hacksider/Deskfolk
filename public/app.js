@@ -1248,7 +1248,7 @@ function issueDetails(job, issue, index) {
   const question = issue.kind === 'question';
   const pending = issue.kind === 'issue' && !signed && !issue.resolved;
   const heading =
-    signed ||
+    (issue.resolved && issue.blocking ? 'Resolved' : signed) ||
     (issue.resolved
       ? 'Resolved'
       : question
@@ -1261,14 +1261,14 @@ function issueDetails(job, issue, index) {
   const response = question
     ? 'Answer question'
     : issue.blocking
-      ? 'Provide new information'
+      ? 'Resolve & decide'
       : 'Add resolution';
   return `<article class="notice ${issue.resolved ? 'resolved' : ''}">
     <b>${esc(heading)}</b>
     <p>${esc(label(issue.from))} · ${esc(issue.message)}</p>
-    ${signed ? '<p>' + esc(issue.signoff.reason) + '</p>' : ''}
+    ${signed ? '<p>' + (issue.resolved && issue.blocking ? esc(signed) + '<br>' : '') + esc(issue.signoff.reason) + '</p>' : ''}
     ${issue.resolved && issue.resolution !== issue.signoff?.reason ? '<small>' + esc(issue.resolution) + '</small>' : ''}
-    ${!issue.resolved && !pending && issue.kind !== 'failure' ? button('resolve', response, 'message-circle', job.id + '/' + index, 'link') : ''}
+    ${!issue.resolved && (!pending || issue.blocking) && issue.kind !== 'failure' ? button('resolve', response, 'message-circle', job.id + '/' + index, 'link') : ''}
     </article>`;
 }
 function activity(j) {
@@ -1493,7 +1493,7 @@ function reports() {
       <span><b>${esc(label(j.agent))}</b>${accountability(j)}<small>${esc(phase(j))} · ${today(j.completed || j.time)} · ${time(j.completed || j.time)}</small>
       <strong>${esc(summary(j))}</strong>
       ${j.issues
-        .filter((i) => i.signoff)
+        .filter((i) => i.signoff && !(i.blocking && i.resolved))
         .map((i) => '<small>' + esc(riskSignature(i)) + '</small>')
         .join('')}
       ${openIssues(j)
@@ -1587,7 +1587,8 @@ function respond(key) {
     question ? label(issue.from) + ' asks' : issue.blocking ? 'Unblock task' : 'Address risk',
     `<p class="sub">${esc(label(job.agent))} · ${esc(summary(job))}</p><p>${esc(issue.message)}</p>
     ${question ? '<p class="sub">Your answer will be shared in the task discussion. ' + (issue.reviewStatus ? 'Management will resume the review.' : job.agent !== issue.from ? esc(label(issue.from)) + ' will reply to ' + esc(label(job.agent)) + '.' : '') + '</p>' : ''}
-    <form id="response"><label>Your answer<textarea name="answer" required maxlength="3000"></textarea></label><div class="row">${button('dictateAnswer', 'Dictate', 'mic', '', 'outline')}<button class="primary">${issue.blocking ? 'Send and resume' : 'Mark resolved'}</button></div></form>`,
+    ${issue.blocking && !question ? '<p class="sub">Record what changed or how to proceed. Work resumes when all holds and prerequisites are cleared. Management still reviews the result.</p>' : ''}
+    <form id="response"><label>${question ? 'Your answer' : 'Your decision'}<textarea name="answer" required maxlength="3000"></textarea></label><div class="row">${button('dictateAnswer', 'Dictate', 'mic', '', 'outline')}<button class="primary">${issue.blocking ? 'Send and resume' : 'Mark resolved'}</button></div></form>`,
   );
   $('#response').onsubmit = submit(async (d) => {
     stopVoice();

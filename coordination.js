@@ -201,7 +201,12 @@ export class TaskBoard {
     issue.resolution = decision;
     issue.resolvedBy = by;
     this.event(job, by, question ? issue.from : job.agent, decision, 'Decision');
-    if (issue.blocking) job.status = issue.reviewStatus || 'queued';
+    if (issue.blocking) {
+      delete job.reviewError;
+      // A review question returns to its original review, including a still-open risk.
+      job.status = issue.reviewStatus ||
+        (job.issues.some((i) => i.blocking && !i.resolved) ? 'blocked' : 'queued');
+    }
     this.office.schedule();
   }
   retry(job) {
@@ -247,6 +252,12 @@ export class TaskBoard {
       }
   }
   ready(job) {
+    if (job.status === 'blocked' && !job.reviewHelp &&
+        job.issues.some((i) => i.blocking && i.resolved) &&
+        !job.issues.some((i) => i.blocking && !i.resolved)) {
+      delete job.reviewError;
+      job.status = 'queued';
+    }
     if (!['waiting', 'queued'].includes(job.status)) return false;
     const inputs = job.depends.map((id) => this.task(id));
     const cancelled = inputs.filter((j) => j.status === 'cancelled');
