@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { Office, newOffice } from './office.js';
 import { ask, connected, model } from './codex.js';
+import { topics } from './lounge.js';
 
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const port = Number(process.env.PORT || 4376);
@@ -15,6 +16,7 @@ const { version } = JSON.parse(readFileSync('package.json'));
 const files = {
   '/': 'public/index.html',
   '/app.js': 'public/app.js',
+  '/interactions.js': 'public/interactions.js',
   '/art.js': 'public/art.js',
   '/style.css': 'public/style.css',
   '/logo.svg': 'public/logo.svg',
@@ -43,6 +45,15 @@ function save() {
 }
 function dispatch(d) {
   switch (d.action) {
+    case 'coffee':
+      return office.lounge.start(d.from, d.to, d.topic);
+    case 'banter':
+      if (office.lounge.automatic()) save();
+      return;
+    case 'quiet':
+      state.quiet = d.quiet === true;
+      save();
+      return;
     case 'configureProject':
       return office.projects.configure(d);
     case 'disconnectProject':
@@ -108,7 +119,8 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   res.setHeader('Content-Type', 'application/json');
-  const send = (id) => res.end(JSON.stringify({ revision, online, version, model, ...state, id }));
+  const send = (id) =>
+    res.end(JSON.stringify({ revision, online, version, model, topics, ...state, id }));
   if (req.method === 'GET' && path === '/state') {
     if (req.headers['if-none-match'] === String(revision)) return res.writeHead(304).end();
     return send();
@@ -154,6 +166,7 @@ server.listen(port, '127.0.0.1', () => {
   mkdirSync(dir, { recursive: true });
   state = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : newOffice();
   office = new Office(state, save, ask);
+  office.lounge.automatic();
   save();
   refresh();
   setInterval(refresh, 60000).unref();

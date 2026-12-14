@@ -1,5 +1,6 @@
 import { TaskBoard, worker, pending } from './coordination.js';
 import { Projects } from './projects.js';
+import { Lounge } from './lounge.js';
 import { randomUUID } from 'node:crypto';
 
 const greeting = (text, extra = {}) => ({ text, time: Date.now(), ...extra });
@@ -62,6 +63,7 @@ export class Office {
     this.ask = ask;
     this.projects = new Projects(this);
     this.board = new TaskBoard(this);
+    this.lounge = new Lounge(this);
     for (const job of state.jobs) {
       if (job.status === 'working')
         this.fail(job, 'The server restarted before this finished. Retry when ready.');
@@ -111,6 +113,7 @@ export class Office {
       chief.messages.push(
         greeting('I hired ' + p.name + ' as ' + p.role + '. You can assign work from their desk.'),
       );
+    this.lounge.automatic(p);
     this.save();
     return p;
   }

@@ -91,6 +91,12 @@ export class TaskBoard {
     job.issues.push(issue);
     const chief = this.office.chief();
     const alert = this.name(from) + (blocking ? ' is blocked. ' : ' flagged a risk. ') + message;
+    issue.to =
+      chief && chief.id !== from && this.office.projects.allowed(job.projectId, chief.id)
+        ? chief.id
+        : job.agent !== from
+          ? job.agent
+          : null;
     if (this.office.projects.allowed(job.projectId, chief?.id)) this.note(chief, job, alert);
     if (chief?.id !== job.agent) this.note(this.office.person(job.agent), job, alert);
     if (blocking) job.status = kind === 'failure' ? 'failed' : 'blocked';
@@ -273,6 +279,8 @@ export class TaskBoard {
     job.completed = Date.now();
     p.messages.push({ text: answer, time: job.completed, result: job.id });
     const chief = this.office.chief();
+    job.reportTo =
+      chief && chief !== p && this.office.projects.allowed(job.projectId, chief.id) ? chief.id : null;
     if (chief && chief !== p && this.office.projects.allowed(job.projectId, chief.id))
       this.note(chief, job, p.name + ' reported back. ' + report);
   }

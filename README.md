@@ -1,4 +1,4 @@
-# Deskfolk 1.2.0
+# Deskfolk 1.3.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -18,6 +18,14 @@ From a terminal, run `npm ci` and `npm start`. Run `npm test` to exercise the wo
 - Use **Assign task** for tracked work. Open **Tasks** to download the delivered Markdown, accept it, or request a revision. A revision creates a follow-up assignment. Chat alone creates a task only when the VP delegates.
 - **Reviews** lets the VP evaluate another employee using up to five deliveries and your feedback. The VP initiates a review after a revision request or three accepted tasks since the last review. Reviews provide advice. Only you can fire an agent.
 - Use **Team** to open a profile, evaluate or fire an agent. A replacement VP or analyst becomes available under **Hire agent** if the role is vacant. More than four agents occupy additional floors.
+
+## Interaction history
+
+Click an employee at their desk or on their team card to open **Interactions**. Conversations appear newest first, with each exchange in speaking order. Use **Work** for assignments, questions, replies, reports, issues and feedback. Select a task heading to see the original work. **Chat** opens your direct conversation with that employee.
+
+**Fun** includes two kinds of exchanges. **Office banter** uses short scripted scenes for available teammates at startup, when someone joins, and occasionally while the office tab is visible. Regular scenes are spaced at least 30 minutes apart. Disable them in Settings. They use no model requests.
+
+For a fresh exchange, choose **Coffee break**, a teammate and a topic. **Start break** makes two GPT-6.3 Astra requests through your subscription. Each employee speaks in their own voice and the second sees the opening line. Both participants keep the conversation in their history. Coffee breaks use character information only, stay out of task reports and reviews, and never hold up assignments.
 
 ## Working together
 

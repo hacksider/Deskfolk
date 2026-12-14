@@ -41,6 +41,7 @@ test(
     for (const path of [
       '/',
       '/app.js',
+      '/interactions.js',
       '/art.js',
       '/marked.js',
       '/purify.js',
@@ -70,10 +71,15 @@ test(
     assert.equal((await send(hire, 'https://example.org')).status, 403);
     const result = await (await send(hire)).json();
     assert.equal(result.people.length, 3);
+    assert.equal(result.breaks.length, 2);
+    assert.ok(result.breaks[1].pair.includes(result.id));
+    await send({ action: 'quiet', quiet: true });
     await stop();
     await boot();
     const saved = await (await fetch(base + '/state')).json();
     assert.equal(saved.people[2].name, 'Robin');
+    assert.deepEqual(saved.breaks, result.breaks);
+    assert.equal(saved.quiet, true);
     const fired = await (await send({ action: 'fire', id: result.id })).json();
     assert.ok(fired.people[2].fired);
   },

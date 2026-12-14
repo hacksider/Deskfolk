@@ -1,3 +1,4 @@
+import { interactions } from '/interactions.js';
 import { marked } from '/marked.js';
 import purify from '/purify.js';
 import { avatar, drawRoom, spots } from './art.js';
@@ -153,14 +154,115 @@ function renderRoom() {
     .map(([x, y], i) => {
       const p = people[i];
       if (!p && i !== Math.max(people.length, 2)) return '';
-      return `<button class="${p ? (p.id === selected ? 'chosen' : '') : 'vacant'}" data-action="${p ? 'select' : 'hire'}" data-id="${p?.id || ''}" style="left:${(x - 14) / 4}%;top:${(y - (p ? 64 : 22)) / 2.44}%">${p ? dot(p.working) + esc(first(p).slice(0, 15)) : icon('plus') + 'Hire'}</button>`;
+      const recent = state.breaks?.at(-1);
+      const social =
+        p && recent?.pair.includes(p.id) && (recent.pending || Date.now() - recent.time < 12000);
+      return `<button class="${p ? (p.id === selected ? 'chosen' : '') : 'vacant'}" data-action="${p ? 'select' : 'hire'}" data-id="${p?.id || ''}" style="left:${(x - 14) / 4}%;top:${(y - (p ? 64 : 22)) / 2.44}%">${p ? dot(p.working) + esc(first(p).slice(0, 15)) : icon('plus') + 'Hire'}${social ? '<span aria-hidden="true" class="coffee-icon">' + icon('coffee') + '</span>' : ''}</button>`;
     })
     .join('');
   paint();
 }
+let panel = 'chat',
+  filter = 'all';
+const timeline = $('#timeline');
+function renderConversations(p) {
+  const visible = !!p && panel === 'interactions';
+  const views = $('#views'),
+    filters = $('#filters');
+  views.innerHTML = p
+    ? ['chat', 'interactions']
+        .map(
+          (k) =>
+            `<button data-action="panel" data-id="${k}" aria-pressed="${panel === k}">${icon(k === 'chat' ? 'message-circle' : 'messages-square')}${k === 'chat' ? 'Chat' : 'Interactions'}</button>`,
+        )
+        .join('')
+    : '';
+  history.hidden = visible;
+  timeline.hidden = !visible;
+  $('#quick').hidden = visible;
+  filters.innerHTML = '';
+  if (!visible) {
+    timeline.innerHTML = '';
+    return;
+  }
+  filters.innerHTML =
+    ['all', 'work', 'fun']
+      .map(
+        (k) =>
+          `<button data-action="filter" data-id="${k}" aria-pressed="${filter === k}">${k[0].toUpperCase() + k.slice(1)}</button>`,
+      )
+      .join('') + button('coffee', 'Coffee break', 'coffee', p.id, 'right');
+  const groups = interactions(state, p.id, filter);
+  const top = timeline.scrollTop;
+  let day = '';
+  timeline.innerHTML =
+    groups
+      .map((group) => {
+        const fun = group.kind === 'fun';
+        const stamp =
+          day === date(group.updated) ? '' : '<div class="date">' + today(group.updated) + '</div>';
+        day = date(group.updated);
+        const title = fun
+          ? `<div class="scene-title">${icon('coffee')}${esc(group.title)}<small>${group.source === 'local' ? 'Office banter' : 'Live break'}</small></div>`
+          : `<button class="scene-title" data-action="job" data-id="${group.id}">${icon('clipboard-list')}<span>${esc(group.title)}</span>${icon('arrow-up-right')}</button>`;
+        const lines = group.lines
+          .map((line) => {
+            const author = person(line.from);
+            const audience = line.to !== line.from ? ' → ' + (person(line.to)?.name || 'You') : '';
+            const details = author
+              ? face(author)
+              : '<span class="self-icon">' + icon('user-round') + '</span>';
+            const text = fun
+              ? '<p>' + esc(line.message) + '</p>'
+              : '<div class="rich">' + rich(line.message) + '</div>';
+            return `<div class="turn">${details}<div><div class="speaker"><b>${esc(author?.name || 'You')}</b><time>${time(line.time)}</time></div>
+      ${fun ? '' : '<small>' + esc(line.kind + audience) + '</small>'}
+      ${line.message.length > 360 ? `<details><summary>${esc(line.message.slice(0, 100))}…</summary>${text}</details>` : text}</div></div>`;
+          })
+          .join('');
+        return (
+          stamp +
+          `<article class="scene ${fun ? 'fun' : ''}">${title}${lines}
+      ${group.pending ? '<p class="busy">On a coffee break…</p>' : ''}
+      ${group.error ? '<p>' + esc(group.error) + '</p>' : ''}</article>`
+        );
+      })
+      .join('') ||
+    `<p class="sub empty">${filter === 'work' ? 'Assignments and team discussions will appear here.' : 'No conversations here yet. Start a coffee break with a teammate.'}</p>`;
+  timeline.scrollTop = top;
+}
+function setPanel(next, category = 'all') {
+  panel = next;
+  filter = category;
+  timeline.scrollTop = 0;
+  renderConversations(current());
+  faces();
+  if (next === 'chat') history.scrollTop = history.scrollHeight;
+}
+function coffee(id) {
+  const idle = (p) => !working(p) && !state.breaks.some((b) => b.pending && b.pair.includes(p.id));
+  const from = person(id);
+  const options = live().filter((p) => p !== from && idle(p));
+  if (!idle(from)) return notify(first(from) + ' is busy. Try again when available.');
+  if (!options.length) return notify('A coffee break needs another available teammate.');
+  show(
+    'Coffee break',
+    `<form id="breakForm">
+    <p class="sub">Let ${esc(first(from))} start a lighthearted conversation. Both employees will write a line in their own voice using two GPT-6.3 Astra requests. No task or project details are sent.</p>
+    <label>Chat with<select name="to">${options.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+    <label>Topic<select name="topic">${state.topics.map((t) => `<option>${esc(t)}</option>`).join('')}</select></label>
+    <div class="row"><button class="primary">${icon('coffee')}Start break</button></div></form>`,
+  );
+  $('#breakForm').onsubmit = submit(async (d) => {
+    await update({ action: 'coffee', from: id, ...d });
+    dialog.close();
+    setPanel('interactions', 'fun');
+  });
+}
 function renderChat() {
   const p = current(),
     busy = p && working(p);
+  renderConversations(p);
   $('#contact').innerHTML = p
     ? `<div class="portrait">${face(p)}${dot(busy)}</div><span class="details"><b>${esc(p.name)}</b><small>${esc(p.role)}</small></span><button id="more" data-action="profile" data-id="${p.id}" aria-label="Employee details" title="Employee details">${icon('ellipsis')}</button>`
     : '<h2>Start your team</h2>';
@@ -267,7 +369,10 @@ function render() {
     else if (drawer === 'reports') reports();
   }
 }
-function choose(id) {
+function choose(id, view = 'chat') {
+  panel = view;
+  filter = 'all';
+  timeline.scrollTop = 0;
   stopVoice();
   drafts.set(selected, draft.value);
   localStorage.person = selected = id;
@@ -349,7 +454,8 @@ function profile(id) {
       (p !== chief() && chief()
         ? button('review', 'Evaluate', 'chart-no-axes-column', id, 'outline')
         : '') +
-      button('select', 'Chat', 'message-circle', id, 'primary') +
+      button('select', 'History', 'history', id, 'outline') +
+      button('chat', 'Chat', 'message-circle', id, 'primary') +
       '</div>',
   );
 }
@@ -827,11 +933,21 @@ function preferences() {
     `<div class="line"><b>${brand}</b><span class="pill">High reasoning</span></div>
     <p>${dot(!state.online)} ${state.online ? 'Signed in through ChatGPT' : 'Open Codex and sign in with ChatGPT'}</p>
     <p class="sub">Agents use your local Codex login and share your subscription limits. Conversations are saved on this computer. Requests and relevant context go to OpenAI.</p>
+    <label class="line">Automatic office banter<input type="checkbox" id="banter" ${state.quiet ? '' : 'checked'}></label>
+    <small>Short scripted scenes for idle teammates. No subscription usage. Live coffee breaks only start when you request one.</small>
     <label class="line">Read new replies aloud<input type="checkbox" id="autoplay" ${localStorage.autoplay === 'true' ? 'checked' : ''}></label>
     <label>Dictation language<select id="lang"><option value="en-US">English (US)</option><option value="en-PH">English (Philippines)</option><option value="fil-PH">Filipino</option><option value="es-ES">Spanish</option></select></label>
     <p class="sub">Dictation uses your browser’s speech service, which may process audio online. Edit the transcript before sending. On Windows you can also press Win + H in the message box.</p>
     <small>Deskfolk ${esc(state.version)}</small>`,
   );
+  $('#banter').onchange = async (e) => {
+    try {
+      await update({ action: 'quiet', quiet: !e.target.checked });
+    } catch (err) {
+      e.target.checked = !state.quiet;
+      notify(err.message);
+    }
+  };
   $('#lang').value = localStorage.lang || 'en-US';
   $('#lang').onchange = (e) => (localStorage.lang = e.target.value);
   $('#autoplay').onchange = (e) => {
@@ -895,6 +1011,7 @@ async function send(text, projectId) {
   if (!text.trim() || !current() || working(current())) return;
   stopVoice();
   const agent = selected;
+  if (panel !== 'chat') setPanel('chat');
   const type = projectId && current().kind !== 'vp' ? 'task' : 'chat';
   await update({ action: 'start', type, agent, brief: text, projectId });
   if (selected === agent && projectId) $('#destination').value = '';
@@ -954,8 +1071,20 @@ async function act(action, id) {
     case 'profile':
       profile(id);
       break;
-    case 'select':
+    case 'panel':
+      setPanel(id);
+      break;
+    case 'filter':
+      setPanel('interactions', id);
+      break;
+    case 'coffee':
+      coffee(id);
+      break;
+    case 'chat':
       choose(id);
+      break;
+    case 'select':
+      choose(id, 'interactions');
       break;
     case 'hire':
       hire();
@@ -1108,6 +1237,18 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
   setInterval(() => {
     if (!document.hidden) paint();
   }, 150);
+setInterval(() => {
+  if (
+    state &&
+    !state.quiet &&
+    !document.hidden &&
+    !dialog.open &&
+    live().length >= 2 &&
+    Date.now() - (state.breaks?.at(-1)?.time || 0) >= 30 * 60000
+  ) {
+    update({ action: 'banter' }).catch((err) => notify(err.message));
+  }
+}, 60000);
 async function poll() {
   try {
     await update();
