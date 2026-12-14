@@ -73,13 +73,14 @@ export class TaskBoard {
       }
     }
   }
-  delegate(manager, plan, projectId, pushTarget, localOnly) {
+  delegate(manager, plan, projectId, pushTarget, localOnly, planId) {
     this.validatePlan(plan, projectId);
     const tasks = [];
     for (const step of plan) {
       const depends = step.after.map((n) => tasks[n - 1].id);
       const job = this.office.start(step.id, 'task', step.brief, null, manager.name, manager.id, {
         depends,
+        planId,
         projectId,
         permission: step.permission === 'read' ? 'read' : undefined,
         pushTarget,
@@ -423,6 +424,76 @@ export class TaskBoard {
       job,
       this.name(job.agent) + ' returned the reviewed ' + job.expertise + ' work.',
     );
+  }
+  // A plan has one owner-facing result. Revisions replace steps, and internal
+  // contributions are covered by the final delivery of their parent.
+  announce(job, archive = false) {
+    if (job.status !== 'accepted' || job.requestFor || job.completion) return;
+    const plan = job.planId && this.jobs.find((j) => j.id === job.planId && j.type === 'chat');
+    const steps = plan
+      ? this.jobs.filter((j) => j.planId === plan.id && j.status !== 'revision').reverse()
+      : [job];
+    if (steps.some((j) => j.status !== 'accepted' || j.completion)) return;
+    let original = job;
+    const seen = new Set();
+    while (original.previous && !seen.has(original.id)) {
+      seen.add(original.id);
+      const prior = this.jobs.find((j) => j.id === original.previous);
+      if (!prior) break;
+      original = prior;
+    }
+    const eligible = archive
+      ? []
+      : this.office.state.people.filter(
+          (p) =>
+            !p.fired &&
+            steps.every((j) => !j.projectId || this.office.projects.eligible(j.projectId, p.id)),
+        );
+    const reporter =
+      eligible.find((p) => /\b(?:avp|(?:assistant|associate) vice president)\b/i.test(p.role)) ||
+      eligible.find((p) => p.kind === 'vp') ||
+      eligible.find((p) => p.id === job.decisionBy) ||
+      eligible.find((p) => p.id === job.agent);
+    const short = (value, limit) => {
+      const line = (value || '').replace(/\s+/g, ' ').trim();
+      return line.length <= limit ? line : line.slice(0, limit - 1).replace(/\s+\S*$/, '') + '…';
+    };
+    const title = short((plan || original).brief, 115);
+    const outcomes = steps.map(
+      (step) => this.name(step.agent) + ' · ' + short(step.report || step.result, 180),
+    );
+    const followUp = steps.filter((j) => j.git?.pushError || j.issues.some((i) => !i.resolved));
+    const lines = [
+      'Completed · ' + title,
+      ...outcomes,
+      job.decisionNote && 'Review · ' + short(job.decisionNote, 200),
+      job.next && 'Next · ' + short(job.next, 140),
+      followUp.length && 'Open issues remain. See the task details.',
+    ].filter(Boolean);
+    job.completion = {
+      from: reporter?.id,
+      title,
+      text: lines.join('\n\n'),
+      tasks: steps.map((j) => j.id),
+    };
+    if (archive) job.completion.read = job.decided || job.completed || job.time;
+    if (reporter) {
+      if (job.projectId) this.office.projects.activate(job.projectId, reporter.id);
+      reporter.messages.push({
+        text: job.completion.text,
+        time: job.decided,
+        link: job.id,
+        update: true,
+        completion: true,
+      });
+    }
+  }
+  readCompletion(id) {
+    const report = this.task(id).completion;
+    if (!report) throw Error('No completion report for this task.');
+    if (report.read) return;
+    report.read = Date.now();
+    this.office.save();
   }
   receive(job, p, response) {
     const { answer, consult, issue } = response;

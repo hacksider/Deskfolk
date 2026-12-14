@@ -1,6 +1,8 @@
-# Deskfolk 3.6.3
+# Deskfolk 3.7.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
+
+**Completion reports** appear above the office floor and in the reporting employee’s chat after management accepts a task. An eligible AVP (Assistant or Associate Vice President) reports first, with the VP, reviewer or assignee as fallback. The summary uses existing delivery and review notes, with no extra model call. A new VP plan produces one report after all its steps pass. Internal contributions and rejected revisions do not trigger separate alerts. Open **Reports → Completion reports** to revisit results, including older accepted tasks archived without new alerts. Reports and read status stay in your local office.
 
 ## Start on Windows
 

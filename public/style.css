@@ -732,6 +732,21 @@ textarea#draft {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+#questions .finished {
+  background: #e8f8ef;
+  border-color: #b5dfca;
+  color: #186245;
+}
+.completion-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  line-height: 1.6;
+}
+dialog .completion-text ~ .related {
+  width: 100%;
+  margin: 8px 0;
+}
 #mic.live,
 #response .live {
   color: #c62452;

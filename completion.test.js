@@ -1,0 +1,102 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setImmediate as settle } from 'node:timers/promises';
+import { Office, newOffice } from './office.js';
+
+function fixture() {
+  const state = newOffice();
+  const [vp, worker] = state.people;
+  const answers = [];
+  const office = new Office(
+    state,
+    () => {},
+    async () => answers.shift(),
+  );
+  const hire = () =>
+    office.hire({
+      name: 'Ari',
+      role: 'Assistant Vice President',
+      method: 'Keep reports brief.',
+      trait: 'Direct',
+    });
+  return { office, state, vp, worker, answers, hire };
+}
+
+test('an AVP announces accepted work once and the report stays read across restarts', async () => {
+  const { office, worker, hire, state, answers } = fixture();
+  const avp = hire();
+  answers.push({ answer: 'Long details', report: 'Validated the totals.', next: 'Monitor usage.' });
+  const job = office.start(worker.id, 'task', 'Check totals');
+  await settle();
+  assert.equal(job.completion, undefined);
+  assert.throws(() => office.board.readCompletion(job.id));
+  office.decide(job.id, true);
+  assert.equal(job.completion.from, avp.id);
+  assert.match(job.completion.text, /Validated the totals/);
+  assert.match(job.completion.text, /Monitor usage/);
+  assert.doesNotMatch(job.completion.text, /Long details/);
+  assert.equal(job.completion.read, undefined);
+  office.board.announce(job);
+  office.board.readCompletion(job.id);
+  const saved = structuredClone(state);
+  const resumed = new Office(
+    saved,
+    () => {},
+    async () => assert.fail('unexpected model request'),
+  );
+  assert.ok(resumed.board.task(job.id).completion.read);
+  assert.equal(resumed.person(avp.id).messages.filter((m) => m.completion).length, 1);
+});
+
+test('one VP plan produces one summary after its final revised delivery passes', async () => {
+  const { office, vp, worker, state, answers } = fixture();
+  answers.push(
+    {
+      answer: 'Planning',
+      plan: [
+        { id: worker.id, brief: 'Analyze', after: [] },
+        { id: worker.id, brief: 'Design', after: [1] },
+      ],
+    },
+    { answer: 'Analysis ready' },
+    { answer: 'Old design' },
+    { answer: 'New design' },
+  );
+  const plan = office.start(vp.id, 'chat', 'Plan a launch');
+  await settle();
+  const [design, analysis] = state.jobs;
+  assert.equal(analysis.planId, plan.id);
+  office.decide(analysis.id, true);
+  await settle();
+  assert.equal(analysis.completion, undefined);
+  office.decide(design.id, false, 'Revise');
+  await settle();
+  assert.ok(state.jobs.every((j) => !j.completion));
+  const replacement = state.jobs.find((j) => j.previous === design.id);
+  office.decide(replacement.id, true);
+  assert.equal(replacement.completion.from, vp.id);
+  assert.equal(replacement.completion.title, 'Plan a launch');
+  assert.deepEqual(replacement.completion.tasks, [analysis.id, replacement.id]);
+  assert.match(replacement.completion.text, /Analysis ready[\s\S]*New design/);
+  assert.doesNotMatch(replacement.completion.text, /Old design/);
+  assert.equal(vp.messages.filter((m) => m.completion).length, 1);
+});
+
+test('supporting tasks and blocked reporters get no completion messages', async () => {
+  const { office, worker, vp, hire, answers } = fixture();
+  const avp = hire();
+  const project = office.projects.createOfficeProject('Scope');
+  project.blocked.push(avp.id);
+  office.projects.activate(project.id, vp.id);
+  answers.push({ answer: 'Ready' });
+  const job = office.start(worker.id, 'task', 'Report', null, 'You', null, {
+    projectId: project.id,
+  });
+  await settle();
+  office.decide(job.id, true);
+  assert.equal(job.completion.from, vp.id);
+  assert.ok(!avp.messages.some((m) => m.completion));
+  const subtask = { status: 'accepted', requestFor: job.id };
+  office.board.announce(subtask);
+  assert.equal(subtask.completion, undefined);
+});

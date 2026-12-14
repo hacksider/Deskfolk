@@ -111,6 +111,9 @@ export class Office {
       delete person.turns;
     }
     for (const job of state.jobs) {
+      // Index older accepted tasks without generating retroactive messages or grants.
+      if (job.type === 'task' && job.status === 'accepted' && !job.planId && !job.completion)
+        this.board.announce(job, true);
       delete job.reviewing;
       if (job.status === 'working')
         this.fail(job, 'The server restarted before this finished. Retry when ready.');
@@ -356,10 +359,11 @@ export class Office {
       const task = this.start(lead.id, 'task', brief, null, chief.name, chief.id, {
         seating: true,
         solo: true,
+        planId: job.id,
       });
       this.board.note(chief, task, 'I asked ' + lead.name + ' to organize our team floors.', true);
     }
-    this.board.delegate(chief, steps, job.projectId, job.pushTarget, job.localOnly);
+    this.board.delegate(chief, steps, job.projectId, job.pushTarget, job.localOnly, job.id);
   }
   fire(id) {
     const p = this.person(id);
@@ -517,6 +521,7 @@ export class Office {
     }
     if (type === 'task') {
       job.previous = options.previous;
+      if (options.planId) job.planId = options.planId;
       if (options.requestFor) {
         job.requestFor = options.requestFor;
         job.requestedBy = options.requestedBy;
@@ -860,7 +865,10 @@ export class Office {
     if (accept && tips(job).length) job.learn = learn === true;
     job.decided = Date.now();
     if (accept) this.projects.pushAfterReview(job);
-    if (accept) this.board.returned(job);
+    if (accept) {
+      this.board.returned(job);
+      this.board.announce(job);
+    }
     if (!accept) {
       const replacement = this.start(
         p.id,
@@ -881,6 +889,7 @@ export class Office {
           projectId: job.projectId,
           permission: job.permission,
           previous: job.id,
+          planId: job.planId,
           requestFor: job.requestFor,
           requestedBy: job.requestedBy,
           expertise: job.expertise,

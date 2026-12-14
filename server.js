@@ -97,6 +97,8 @@ function dispatch(d) {
       }).id;
     case 'resolve':
       return office.board.resolve(d.id, d.index, d.answer);
+    case 'readCompletion':
+      return office.board.readCompletion(d.id);
     case 'retryReview': {
       const job = office.board.task(d.id);
       if (!job.reviewError || !['delivered', 'blocked'].includes(job.status))

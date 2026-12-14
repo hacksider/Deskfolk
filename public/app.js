@@ -382,11 +382,19 @@ function renderChat() {
                         m.link + '/' + m.question,
                         'link',
                       )
-                    : m.link
-                      ? button('job', 'View task', 'arrow-up-right', m.link, 'link')
-                      : m.result && getJob(m.result)?.type !== 'chat'
-                        ? button('job', 'View work', 'arrow-up-right', m.result, 'link')
-                        : '';
+                    : m.completion
+                      ? button(
+                          'completion',
+                          'Read completion report',
+                          'clipboard-check',
+                          m.link,
+                          'link',
+                        )
+                      : m.link
+                        ? button('job', 'View task', 'arrow-up-right', m.link, 'link')
+                        : m.result && getJob(m.result)?.type !== 'chat'
+                          ? button('job', 'View work', 'arrow-up-right', m.result, 'link')
+                          : '';
           const linked = getJob(m.job || m.result || m.error || m.link);
           const projectName = getProject(linked?.projectId)?.name || linked?.projectName;
           return (
@@ -461,10 +469,20 @@ function render() {
   $('#questions').innerHTML = waiting.length
     ? `<button data-action="questions">${icon('message-circle')}<span><b>${waiting.length === 1 ? esc(label(waiting[0].issue.from)) + ' has a question' : waiting.length + ' questions for you'}</b> · ${esc(waiting[0].issue.message)}</span><i class="right">${icon('chevron-right')}</i></button>`
     : '';
+  const unread = completions().filter((j) => !j.completion.read);
+  if (unread.length) {
+    const latest = unread[0];
+    $('#questions').insertAdjacentHTML(
+      'beforeend',
+      `<button class="finished" data-action="completion" data-id="${latest.id}">${icon('clipboard-check')}<span><b>${esc(reporter(latest))} · Completed</b> · ${esc(latest.completion.title)}</span><i class="right">${unread.length > 1 ? '+' + (unread.length - 1) : ''}${icon('chevron-right')}</i></button>`,
+    );
+  }
   reportTab.querySelector('.pill')?.remove();
   const count = taskJobs().flatMap(openIssues).length;
   if (count)
     reportTab.insertAdjacentHTML('beforeend', '<span class="pill alert">' + count + '</span>');
+  else if (unread.length)
+    reportTab.insertAdjacentHTML('beforeend', '<span class="pill">' + unread.length + '</span>');
   const start = Math.max(0, Math.floor(team.findIndex((p) => p.id === selected) / 3) * 3);
   const visible = team.slice(start, start + 3);
   $('#team').innerHTML =
@@ -487,6 +505,7 @@ function render() {
     else if (drawer?.startsWith('memory:')) projectHistory(drawer.slice(7));
     else if (drawer === 'lessons') lessonBook();
     else if (drawer === 'reports') reports();
+    else if (drawer === 'completions') completionList();
     else if (drawer === 'questions') inbox();
     else if (drawer === 'productivity') dashboard();
   }
@@ -1339,8 +1358,60 @@ function dashboard() {
     dashboard();
   };
 }
+const completions = () =>
+  taskJobs()
+    .filter((j) => j.completion)
+    .sort((a, b) => b.decided - a.decided);
+const reporter = (job) => person(job.completion.from)?.name || 'Deskfolk';
+function completionList() {
+  show(
+    'Completion reports',
+    button('reports', 'Team reports', 'arrow-left', '', 'link') +
+      completions()
+        .map((job) => {
+          const p = person(job.completion.from);
+          return `<button class="report-card" data-action="completion" data-id="${job.id}">
+          ${p ? face(p) : icon('clipboard-check')}
+          <span><b>${esc(reporter(job))}${job.completion.read ? '' : ' · New'}</b>
+          <small>${today(job.decided)} · ${time(job.decided)} · ${esc(getProject(job.projectId)?.name || 'Office')}</small>
+          ${esc(job.completion.title)}</span></button>`;
+        })
+        .join(''),
+    'completions',
+  );
+}
+async function showCompletion(id) {
+  const job = getJob(id);
+  const report = job.completion;
+  const author = person(report.from);
+  show(
+    'Completion report',
+    `<div class="exchange">${author ? face(author) : icon('clipboard-check')}<div>
+      <b>${esc(reporter(job))}</b><small>${today(job.decided)} · ${time(job.decided)} · ${esc(getProject(job.projectId)?.name || 'Office')}</small>
+      </div></div>
+      <p class="completion-text">${esc(report.text)}</p>
+      <h3>Reviewed work</h3>
+      ${report.tasks
+        .map(getJob)
+        .map((step) =>
+          button(
+            'job',
+            label(step.agent) + ' · ' + summary(step),
+            'arrow-up-right',
+            step.id,
+            'related',
+          ),
+        )
+        .join('')}
+      ${button('completions', 'All completion reports', 'clipboard-check', '', 'link')}`,
+    'completion',
+  );
+  if (!report.read) await update({ action: 'readCompletion', id });
+}
 function reports() {
   const jobs = taskJobs();
+  const finished = completions();
+  const unread = finished.filter((j) => !j.completion.read).length;
   const issues = jobs.flatMap((j) => openIssues(j));
   const waiting = jobs.filter((j) => j.status === 'waiting').length;
   const ready = jobs.filter((j) => j.status === 'delivered').length;
@@ -1352,6 +1423,7 @@ function reports() {
   show(
     'Team reports',
     `
+    ${finished.length ? button('completions', 'Completion reports' + (unread ? ' · ' + unread + ' new' : ''), 'clipboard-check', '', 'link') : ''}
     <div class="totals">${[
       [issues.length, 'Open issues'],
       [waiting, 'Waiting'],
@@ -1857,6 +1929,12 @@ async function act(action, id) {
       break;
     case 'reports':
       reports();
+      break;
+    case 'completions':
+      completionList();
+      break;
+    case 'completion':
+      await showCompletion(id);
       break;
     case 'productivity':
       openDashboard(id);
