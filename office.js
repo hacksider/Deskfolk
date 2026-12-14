@@ -475,12 +475,21 @@ export class Office {
       !options.requestFor &&
       !options.noProject &&
       !options.advice &&
-      (type === 'task' || (type === 'chat' && p.kind === 'vp'))
+      (type === 'task' ||
+        (type === 'chat' &&
+          (p.kind === 'vp' ||
+            /^(?:please\s+)?(?:\/push|fix|implement|integrate|refactor|build|modify|update|create|add|inspect|review|audit|test|analyze|analyse)\s/i.test(
+              job.brief,
+            ))))
     ) {
       const match = this.projects.match(job.brief);
       if (match) {
         options = { ...options, projectId: match };
         job.matchedProject = true;
+        if (type === 'chat' && p.kind !== 'vp') {
+          type = 'task';
+          job.type = 'task';
+        }
       }
     }
     if (options.projectId) {
@@ -510,7 +519,7 @@ export class Office {
         /\b(?:read[- ]only|no (?:edits|changes)|do not (?:edit|modify|change))\b/i.test(
           job.brief,
         ) ||
-        (/^(?:please )?(?:review|inspect|explain|analyze|analyse|audit|summarize|investigate|assess)\b/i.test(
+        (/^(?:please )?(?:review|inspect|explain|analyze|analyse|audit|summarize|investigate|assess|test)\b/i.test(
           job.brief,
         ) &&
           !/\b(?:fix|implement|update|modify|edit|change|refactor|add|create)\b/i.test(job.brief));

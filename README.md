@@ -1,4 +1,4 @@
-# Deskfolk 3.6.0
+# Deskfolk 3.6.1
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -117,6 +117,8 @@ Open **Memory & history** on a project to see its assignments and reports, save 
 Remembering a Git report does not switch branches or merge code. Use a prerequisite to continue from a specific accepted change.
 
 ## Git projects
+
+Direct employee chats also recognize clear commands such as “Please fix the checkout in Sample App” or “Review Sample App”. They become tracked project tasks. Casual questions and requests for opinions stay in chat. You can always select a project explicitly.
 
 When you name one connected repository in a task or a message to your VP, Deskfolk matches its name automatically. Spaces, hyphens, and case can vary. For a single-word name, include a cue such as “project” or “repo”. Choose **No project** to opt out. If several names match, select the intended project. A VP plan inherits the selected repository, including work for new hires. Your explicit read-only and exclusion settings still apply.
 

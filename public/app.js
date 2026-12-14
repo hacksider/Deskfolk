@@ -399,7 +399,7 @@ function renderChat() {
   const previous = history.dataset.agent === selected ? destination.value : '';
   const accessible = projects().filter((project) => accessFor(project, selected));
   destination.innerHTML =
-    (p?.kind === 'vp' && accessible.some((x) => x.kind !== 'office' && x.automatic)
+    (accessible.some((x) => x.kind !== 'office' && x.automatic)
       ? '<option value="">Auto · Match Git project by name</option><option value="none" ' +
         (previous === 'none' ? 'selected' : '') +
         '>Chat · No project</option>'

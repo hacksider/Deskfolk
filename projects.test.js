@@ -177,6 +177,28 @@ test('name matching fails closed for ambiguous names and honors opt-outs, exclus
   assert.equal(office.projects.allowed(id, dev.id), false);
 });
 
+test('a direct implementation command in chat uses Git while personal opinions and opt-outs stay in chat', async (t) => {
+  const { office, id, dev, replies } = fixture(t);
+  office.projects.configure({ id, automatic: true });
+  office.projects.get(id).name = 'Sample-App';
+  replies.push(read, edit, { answer: 'My take' }, { answer: 'Just discussing' });
+  const fix = office.start(dev.id, 'chat', 'Please fix Sample App addition');
+  await settle();
+  assert.equal(fix.type, 'task');
+  assert.equal(fix.permission, 'edit');
+  assert.ok(fix.git.commit);
+  const opinion = office.start(dev.id, 'chat', 'What do you think about Sample App?');
+  await settle();
+  assert.equal(opinion.type, 'chat');
+  assert.equal(opinion.projectId, undefined);
+  const skip = office.start(dev.id, 'chat', 'Review Sample App', null, 'You', null, {
+    noProject: true,
+  });
+  await settle();
+  assert.equal(skip.type, 'chat');
+  assert.equal(skip.projectId, undefined);
+});
+
 test('a project manager can transfer within the team without increasing project rights', async (t) => {
   const { office, id, replies, git } = fixture(t);
   const manager = office.hire({
