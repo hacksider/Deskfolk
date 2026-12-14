@@ -67,6 +67,8 @@ function dispatch(d) {
       return;
     case 'configureProject':
       return office.projects.configure(d);
+    case 'activeProject':
+      return office.projects.setActive(d.id);
     case 'assignProjects':
       return office.assignProjects(d.entries);
     case 'projectNotes':

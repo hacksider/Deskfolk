@@ -416,9 +416,11 @@ function renderChat() {
   const destination = $('#destination');
   const previous = history.dataset.agent === selected ? destination.value : '';
   const accessible = projects().filter((project) => accessFor(project, selected));
+  const active = p?.kind === 'vp' && accessible.find((x) => x.id === state.activeProjectId);
   destination.innerHTML =
     (accessible.some((x) => x.kind !== 'office' && x.automatic)
-      ? '<option value="">Auto · Project name or recent VP follow-up</option><option value="none" ' +
+      ? '<option value="">' + (active ? 'Active · ' + esc(active.name) : 'Auto · Project name or recent VP follow-up') +
+        '</option><option value="none" ' +
         (previous === 'none' ? 'selected' : '') +
         '>Chat · No project</option>'
       : '<option value="">Chat · No project</option>') +
@@ -951,7 +953,7 @@ function publishLabel(p) {
 function projectsList() {
   show(
     'Projects',
-    `<p class="sub">Assign several projects at once. Each keeps its own notes, history and work queue.</p>
+    `<p class="sub">Your VP uses the active Git project until you clear it. You can still name another project or choose No project for one message.</p>
     <div class="row">${button('access', 'Connect Git', 'folder-git-2', '', 'outline')}${button('batch', 'Assign projects', 'plus', '', 'primary')}</div>
     ${projects()
       .map(
@@ -976,6 +978,11 @@ function projectsList() {
           .join('<br>') || 'None yet'
       }</p>
       ${projectSummary(p.id)}
+      ${p.kind !== 'office' && p.automatic && accessFor(p, chief()?.id)
+        ? (state.activeProjectId === p.id
+          ? '<p><b>Active for VP chat</b> · ' + button('clearActive', 'Clear', 'x', p.id, 'link') + '</p>'
+          : button('makeActive', 'Make active for VP chat', 'pin', p.id, 'link'))
+        : ''}
       ${button('projectHistory', 'Memory & history', 'book-open', p.id, 'link')}
       <div class="row">${button('access', 'Access', 'settings-2', p.id, 'outline')}${accessFor(p, chief()?.id) ? button('planProject', 'Plan with VP', 'network', p.id, 'outline') : ''}
       ${live().some((a) => accessFor(p, a.id)) ? button('projectTask', 'New task', 'plus', p.id, 'primary') : ''}</div></article>`,
@@ -1877,6 +1884,11 @@ async function act(action, id) {
       window.scrollTo(0, 0);
       break;
     case 'projects':
+      projectsList();
+      break;
+    case 'clearActive':
+    case 'makeActive':
+      await update({ action: 'activeProject', id: action === 'clearActive' ? null : id });
       projectsList();
       break;
     case 'batch':

@@ -264,16 +264,22 @@ export class TaskBoard {
     job.status = inputs.every((j) => j.status === 'accepted') ? 'queued' : 'waiting';
     return job.status === 'queued';
   }
-  overview(projectId) {
-    const tasks = this.jobs.filter((j) => j.type === 'task' && j.projectId === projectId);
-    const attention = tasks.filter((j) => j.issues.some((i) => !i.resolved));
+  overview(projectId, viewer) {
+    const tasks = this.jobs.filter((j) => j.type === 'task' && j.projectId === projectId &&
+      (!viewer || !j.solo || j.agent === viewer));
+    const attention = tasks.filter((j) => pending(j) && j.issues.some((i) => !i.resolved));
     return unique([...attention, ...tasks])
       .slice(0, 25)
       .map((j) => ({
+        id: j.id,
         employee: this.name(j.agent),
         accountable: j.accountable && this.name(j.accountable),
         brief: text(j.brief, 220),
         status: j.status,
+        review: text(j.decisionNote, 300),
+        commit: j.git?.commit,
+        published: j.git?.pushed ? (j.git.synced ? 'origin/main and local' : 'task branch') : undefined,
+        publishingIssue: j.git?.pushError,
         report: text(j.report, 500),
         next: j.next,
         issues: j.issues.filter((i) => !i.resolved).map((i) => text(i.message, 400)),

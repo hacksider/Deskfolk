@@ -178,6 +178,64 @@ test('name matching fails closed for ambiguous names and honors opt-outs, exclus
   assert.equal(office.projects.allowed(id, dev.id), false);
 });
 
+test('the active VP project survives restart and scopes short status messages and recovery work', async (t) => {
+  const { office, state, id, vp, dev, git, path } = fixture(t);
+  office.projects.configure({ id, automatic: true });
+  office.projects.setActive(id);
+  writeFileSync(join(path, 'private-draft.txt'), 'never share');
+  const prompts = [];
+  const responses = [
+    { answer: 'Pending.' },
+    { answer: 'Checking', plan: [
+      { id: dev.id, brief: 'Recover the checkpoint and inspect blockers', after: [], permission: 'read' },
+    ] },
+    { result: { answer: 'Missing', ownerQuestion: 'Which project connection or GitHub checkout?' } },
+    { result: { answer: 'Recovered' } },
+  ];
+  const restored = new Office(structuredClone(state), () => {}, async (prompt) => {
+    prompts.push(prompt);
+    return responses.shift();
+  });
+  const status = restored.start(vp.id, 'chat', 'is everything I asked before done?');
+  await settle();
+  assert.equal(status.projectId, id);
+  assert.ok(prompts[0].includes(git('rev-parse', 'HEAD')));
+  assert.match(prompts[0], /"untrackedEntries":1/);
+  assert.doesNotMatch(prompts[0], /private-draft|never share/);
+  status.time -= 60 * 60000;
+  const plan = restored.start(vp.id, 'chat', 'Please fix all the blockers');
+  await settle();
+  const job = restored.state.jobs.find((j) => j.planId === plan.id);
+  assert.equal(job.projectId, id);
+  assert.equal(job.status, 'delivered', job.error);
+  assert.equal(job.permission, 'read');
+  assert.ok(prompts[2].includes(job.id));
+  assert.match(prompts[3], /already opened the local checkout/);
+  assert.equal(restored.projects.match('is there stil pending? I want to move forward to this project', vp.id), id);
+  assert.equal(restored.prepareJob(vp.id, 'chat', 'Status', null, 'You', null, { noProject: true }).projectId, undefined);
+  assert.equal(restored.state.activeProjectId, id);
+  restored.projects.disconnect(id);
+  assert.equal(restored.state.activeProjectId, undefined);
+});
+
+test('project pinning respects access exceptions and explicit choices without crossing repositories', (t) => {
+  const { office, state, id, vp } = fixture(t);
+  const other = fixture(t);
+  const second = office.projects.configure({ path: other.path });
+  office.projects.get(second).name = 'Another Store';
+  assert.throws(() => office.projects.setActive(id), /automatic Git project/);
+  office.projects.configure({ id, automatic: true });
+  office.projects.setActive(id);
+  assert.equal(office.projects.match('Check Another Store', vp.id), second);
+  assert.equal(office.projects.match('Check a different repo', vp.id), undefined);
+  office.projects.setActive(null);
+  assert.equal(office.projects.match('What is pending?', vp.id), undefined);
+  office.projects.setActive(id);
+  office.projects.configure({ id, automatic: true, blocked: [vp.id] });
+  assert.equal(state.activeProjectId, undefined);
+  assert.throws(() => office.projects.setActive(id), /automatic Git project/);
+});
+
 test('a unique project acronym and recent VP follow-up keep delegated code in the Git workspace', async (t) => {
   const { office, id, dev, vp, replies, state, calls } = fixture(t);
   office.projects.configure({ id, automatic: true });

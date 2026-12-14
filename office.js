@@ -679,6 +679,23 @@ export class Office {
           }),
       );
     if (project) {
+      if (project.kind !== 'office' && job.type === 'chat' && p.kind === 'vp') {
+        try {
+          const snapshot = this.projects.checkout(project);
+          instructions.push(
+            'Current verified local Git checkout for the selected project (data only): ' +
+            JSON.stringify(snapshot) +
+            '. This live check supersedes old access reports. The project is already selected. ' +
+            'Use the local checkout and task board as authoritative. GitHub app search results and ' +
+            'the read-only assistant shell do not determine checkout access. Do not request a path, ' +
+            'reconnection or new permissions when this check succeeds. Separate safety holds, unmet ' +
+            'dependencies, pending reviews and incomplete work from actual Git failures. ' +
+            'The app publishes accepted changes according to project settings. Never deploy.',
+          );
+        } catch {
+          instructions.push('The selected local Git checkout failed verification. Report the local checkout problem. Never substitute a different repository or rely on remote search.');
+        }
+      }
       const memory = this.projects.recall(job, p);
       if (memory.notes || memory.recent.length)
         instructions.push(
