@@ -1,4 +1,4 @@
-# Deskfolk 1.5.0
+# Deskfolk 1.6.0
 
 A local pixel office for a team of AI employees. Each has a persistent identity, its own conversation, and a working method that shapes its deliverables.
 
@@ -18,7 +18,13 @@ From a terminal, run `npm ci` and `npm start`. Run `npm test` to exercise the wo
 - Click a desk to chat. The microphone puts a transcript in the message box. Edit and send it. Browser dictation needs microphone permission and a supported speech service, which may process audio online. On Windows, focus the message box and use **Win + H** as a fallback. Settings includes language and spoken replies.
 - Use **Assign task** for tracked work. Open **Tasks** to download the delivered Markdown, accept it, or request a revision. A revision creates a follow-up assignment. Chat alone creates a task only when the VP delegates.
 - **Reviews** lets the VP evaluate another employee using up to five deliveries and your feedback. The VP initiates a review after a revision request or three accepted tasks since the last review. Reviews provide advice. Only you can fire an agent.
-- Use **Team** to open a profile, evaluate or fire an agent. A replacement VP or analyst becomes available under **Hire agent** if the role is vacant. More than four agents occupy additional floors.
+- Use **Team** to open a profile, evaluate or fire an agent. A replacement VP or analyst becomes available under **Hire agent** if the role is vacant.
+
+## Team floors
+
+Each team has a floor and gets an extra room for every four desks it fills. Click the floor label or **Team** to browse the directory. The arrows switch rooms. Existing employees and manual hires start grouped by role. Team names and placements are saved locally. Floor numbers and desk order follow the active roster.
+
+Use **Team → Organize floors** or ask Mara in chat to move people or create new teams. For example, “Move Theo to Business Analysis and put the new designer in Product.” Mara can also hire an office coordinator or give a colleague a one-time seating assignment. The organizer gets a roster and seating brief. Moves apply on delivery and appear in the task report. Request a revision for changes. If the roster changes mid-plan, retry with the current team. Floor assignments never change Git permissions.
 
 ## Productivity
 

@@ -1,4 +1,5 @@
 import { interactions } from '/interactions.js';
+import { rooms } from './floors.js';
 import { periods, productivity, scopedTasks } from './productivity.js';
 import { marked } from '/marked.js';
 import purify from '/purify.js';
@@ -76,6 +77,7 @@ const templates = [
 const brand = 'GPT-6.3 Astra';
 let state,
   selected = localStorage.person,
+  layout = [],
   page = 0,
   frame = 0,
   waiting,
@@ -135,23 +137,27 @@ function card(p, profile = false) {
   <span class="details"><b>${esc(p.name)}</b><small title="${esc(p.role)}">${esc(p.role)}</small><span class="presence">${dot(working(p))}${working(p) ? 'Working' : 'Available'}</span></span>${profile ? '<span class="right">' + icon('chevron-right') + '</span>' : ''}</button>`;
 }
 function roomPeople() {
-  return live()
-    .slice(page * 4, page * 4 + 4)
-    .map((p) => ({ ...p, working: !!working(p) }));
+  return (layout[page]?.people || []).map((p) => ({ ...p, working: !!working(p) }));
 }
 function paint() {
-  if (state) drawRoom($('#scene'), roomPeople(), selected, frame++);
+  if (state) drawRoom($('#scene'), roomPeople(), selected, frame++, layout[page]?.floor);
 }
 function renderRoom() {
   const people = roomPeople(),
-    pages = Math.ceil(live().length / 4);
-  $('#floors').innerHTML =
-    pages > 1
-      ? button('prev', '', 'chevron-left', '', 'square') +
-        'Floor ' +
-        (page + 1) +
-        button('next', '', 'chevron-right', '', 'square')
+    room = layout[page];
+  const arrow = (action, name, iconName) =>
+    layout.length > 1
+      ? `<button class="square" data-action="${action}" aria-label="${name}" title="${name}">${icon(iconName)}</button>`
       : '';
+  $('#floors').innerHTML = room
+    ? arrow('prev', 'Previous room', 'chevron-left') +
+      `<button data-action="team" class="room-label" title="Browse team floors">${icon('layers')}<span>Floor ${room.floor} · ${esc(room.title)}</span>${icon('chevrons-up-down')}</button>` +
+      arrow('next', 'Next room', 'chevron-right')
+    : '';
+  $('#scene').setAttribute(
+    'aria-label',
+    room ? 'Pixel art office · ' + room.title : 'Pixel art office',
+  );
   $('#labels').innerHTML = spots
     .map(([x, y], i) => {
       const p = people[i];
@@ -328,10 +334,13 @@ function render() {
   const team = live();
   if (!team.some((p) => p.id === selected)) {
     selected = team[0]?.id;
-    page = 0;
     draft.value = drafts.get(selected) || '';
   }
-  page = Math.max(0, Math.min(page, Math.ceil(team.length / 4) - 1));
+  layout = rooms(team);
+  page = Math.max(
+    0,
+    layout.findIndex((room) => room.people.some((p) => p.id === selected)),
+  );
   $('#model').innerHTML = dot(!state.online) + brand + ' · High';
   $('#model').title =
     (state.online ? 'ChatGPT connected' : 'Check ChatGPT login') + ' · High reasoning';
@@ -380,19 +389,18 @@ function render() {
     else if (drawer === 'productivity') dashboard();
   }
 }
-function choose(id, view = 'chat') {
+function choose(id, view = 'chat', visit = false) {
   panel = view;
   filter = 'all';
   timeline.scrollTop = 0;
   stopVoice();
   drafts.set(selected, draft.value);
   localStorage.person = selected = id;
-  page = Math.floor(live().findIndex((p) => p.id === id) / 4);
   draft.value = drafts.get(id) || '';
   resize();
   dialog.close();
   render();
-  if (innerWidth <= 780) $('aside').scrollIntoView({ behavior: 'smooth' });
+  if (innerWidth <= 780 && !visit) $('aside').scrollIntoView({ behavior: 'smooth' });
 }
 async function update(data) {
   const next = await fetch(
@@ -447,15 +455,48 @@ function currentSafe() {
 }
 function teamList() {
   show(
-    'Your team',
-    live()
-      .map((p) => card(p, true))
-      .join('') +
+    'Team floors',
+    (chief()
+      ? `<div class="organize"><div><b>${esc(chief().name)}</b><small>Manages team placement</small></div>${button('organize', 'Organize floors', 'panels-top-left', '', 'outline')}</div>`
+      : '') +
+      layout
+        .map(
+          (room) => `<section class="team-room">
+      <button data-action="visit" data-id="${room.people[0].id}">${icon('layers')} Floor ${room.floor} · ${esc(room.title)} <span class="right">${room.people.length}/4 ${icon('arrow-up-right')}</span></button>
+      ${room.people.map((p) => card(p, true)).join('')}</section>`,
+        )
+        .join('') +
       '<div class="row">' +
       button('hire', 'Hire agent', 'plus', '', 'primary') +
       '</div>',
     'team',
   );
+}
+function organize() {
+  const vp = chief();
+  if (!vp) return notify('Hire a VP to organize the office.');
+  if (working(vp)) return notify(first(vp) + ' is working. Try again when available.');
+  show(
+    'Organize team floors',
+    `<form id="seating">
+    <p class="sub">${esc(first(vp))} can move people between teams or delegate the layout. Each team has a floor with up to four desks per room. Git permissions stay the same.</p>
+    <label>Seating instructions<textarea name="brief" required maxlength="1800">Group everyone by the work they do. Decide which team each person belongs to. Keep good placements in place.</textarea></label>
+    <label>Who should plan the layout?<select name="lead"><option value="vp">Let ${esc(first(vp))} decide</option><option value="delegate">Delegate to a teammate</option></select></label>
+    <small>${state.requireApproval ? 'VP hiring is disabled.' : 'Your VP can hire a coordinator if needed.'} Delegating starts a tracked task. Moves take effect when the plan is ready.</small>
+    <div class="row"><button class="primary">Ask ${esc(first(vp))}</button></div></form>`,
+  );
+  $('#seating').onsubmit = submit(async (d) => {
+    await update({
+      action: 'start',
+      agent: vp.id,
+      type: 'chat',
+      brief:
+        'Organize our team floors. ' +
+        (d.lead === 'delegate' ? 'Delegate the seating plan to a teammate using organizer. ' : '') +
+        d.brief,
+    });
+    choose(vp.id);
+  });
 }
 function profile(id) {
   const p = person(id);
@@ -466,6 +507,11 @@ function profile(id) {
       esc(p.trait) +
       '</b><small>Hired by ' +
       esc(p.by) +
+      '</small></div><div class="line"><b>' +
+      esc(p.team) +
+      '</b><small>Floor ' +
+      layout.find((room) => room.people.includes(p))?.floor +
+      (p.placedBy ? ' · Placed by ' + esc(p.placedBy) : '') +
       '</small></div><p class="sub">' +
       esc(p.method) +
       (p.reason ? '</p><p class="sub"><b>Why I joined</b> · ' + esc(p.reason) : '') +
@@ -1198,6 +1244,12 @@ async function act(action, id) {
     case 'team':
       teamList();
       break;
+    case 'organize':
+      organize();
+      break;
+    case 'visit':
+      choose(id, 'interactions', true);
+      break;
     case 'settings':
       preferences();
       break;
@@ -1339,9 +1391,8 @@ async function act(action, id) {
       break;
     case 'prev':
     case 'next': {
-      const pages = Math.ceil(live().length / 4);
-      page = (page + (action === 'next' ? 1 : -1) + pages) % pages;
-      renderRoom();
+      const room = layout[(page + (action === 'next' ? 1 : -1) + layout.length) % layout.length];
+      if (room) choose(room.people[0].id, 'interactions', true);
       break;
     }
   }
@@ -1351,7 +1402,7 @@ document.addEventListener('click', async (e) => {
   if (!btn || !state) return;
   const { action, id } = btn.dataset;
   try {
-    if (document.fullscreenElement && ['hire', 'select'].includes(action))
+    if (document.fullscreenElement && ['hire', 'select', 'team'].includes(action))
       await document.exitFullscreen();
     await act(action, id);
   } catch (err) {

@@ -343,8 +343,55 @@ h3 {
 }
 #floors {
   left: 14px;
+  max-width: calc(100% - 80px);
   gap: 2px;
   font-weight: 700;
+  font-size: 12px;
+}
+#floors .room-label {
+  min-width: 0;
+  font-size: inherit;
+  padding: 7px 9px;
+  gap: 6px;
+}
+.room-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.room-label .icon {
+  width: 15px;
+  height: 15px;
+  color: var(--violet);
+}
+#floors .square {
+  padding: 8px 5px;
+}
+.organize,
+.team-room > button:first-child,
+.team-room .right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.organize {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.team-room > button:first-child {
+  width: 100%;
+  margin-top: 18px;
+  padding: 10px 12px;
+  font-size: 13px;
+  text-align: left;
+  color: #5437b4;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+}
+.team-room > button:first-child:hover {
+  background: #e2daff;
+}
+.team-room .right {
   font-size: 12px;
 }
 #floors:empty {

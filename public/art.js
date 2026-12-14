@@ -269,11 +269,18 @@ function cabinet(x, y) {
   shelf(x - 2, y - 2, 52);
   plant(x + 12, y - 2);
 }
-function wall() {
-  r(0, 0, 400, 90, '#f6c99a');
+const themes = [
+  ['#f6c99a', '#edb98d', '#ffdaa6', '#df7562', '#ff9a73'],
+  ['#b6ded4', '#97cabb', '#d8efe0', '#3c8d91', '#69bbba'],
+  ['#ddccf6', '#c3aee9', '#eee4ff', '#805eb1', '#b599dc'],
+  ['#b8d3f2', '#9cb9e6', '#d9eaff', '#456bb1', '#799edf'],
+  ['#f5c1bd', '#e7a39e', '#ffdfce', '#aa5363', '#e7898f'],
+];
+function wall(theme) {
+  r(0, 0, 400, 90, theme[0]);
   for (let i = 0; i < 400; i += 24) {
-    r(i, 0, 1, 76, '#edb98d');
-    r(i + 1, 0, 1, 76, '#ffdaa6');
+    r(i, 0, 1, 76, theme[1]);
+    r(i + 1, 0, 1, 76, theme[2]);
   }
   r(0, 66, 400, 19, '#cf8564');
   r(0, 68, 400, 2, '#ffe09f');
@@ -336,7 +343,7 @@ function mug(x, y, c) {
   r(x + 1, y - 8, 7, 2, '#733d42');
   r(x + 1, y - 5, 2, 4, '#fffbdd');
 }
-function couch() {
+function couch(theme) {
   at(14, 171, () => {
     round(1, 25, 107, 28, '#88344950', 6);
     for (const x of [9, 91]) box(x, 41, 8, 9, wood);
@@ -378,8 +385,8 @@ function couch() {
   });
   round(88, 201, 118, 38, '#ae6959', 7);
   round(90, 201, 114, 36, '#fff3c6', 7);
-  round(93, 204, 108, 30, '#df7562', 6);
-  round(95, 206, 104, 26, '#ff9a73', 6);
+  round(93, 204, 108, 30, theme[3], 6);
+  round(95, 206, 104, 26, theme[4], 6);
   for (let i = 0; i < 11; i++) {
     r(101 + 9 * i, 209, 3, 3, '#fdd995');
     r(101 + 9 * i, 227, 3, 3, '#fdd995');
@@ -467,20 +474,23 @@ function desk(x, y, p, selected, frame) {
     }
   });
 }
-let room;
+let room, roomTheme;
 export const spots = [
   [111, 143],
   [285, 143],
   [285, 222],
   [111, 222],
 ];
-export function drawRoom(canvas, people, selected, frame) {
-  if (!room) {
+export function drawRoom(canvas, people, selected, frame, level = 1) {
+  const theme = themes[(level - 1) % themes.length];
+  if (roomTheme !== theme) {
+    roomTheme = theme;
+    seed = 17;
     room = document.createElement('canvas');
     room.width = 400;
     room.height = 244;
     g = room.getContext('2d');
-    wall();
+    wall(theme);
     floor();
     cabinet(2, 46);
     cabinet(350, 46);
@@ -498,7 +508,7 @@ export function drawRoom(canvas, people, selected, frame) {
   g.imageSmoothingEnabled = false;
   g.drawImage(room, 0, 0);
   seed = 97;
-  if (people.length < 4) couch();
+  if (people.length < 4) couch(theme);
   for (let i = 0; i < Math.min(4, Math.max(people.length + 1, 3)); i++) {
     desk(...spots[i], people[i], people[i]?.id === selected, frame);
   }

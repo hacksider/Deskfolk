@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 export const model = 'gpt-6.3-astra';
 const schema = fileURLToPath(new URL('./vp.schema.json', import.meta.url));
+const seatingSchema = fileURLToPath(new URL('./seating.schema.json', import.meta.url));
 const taskSchema = fileURLToPath(new URL('./task.schema.json', import.meta.url));
 const projectSchema = fileURLToPath(new URL('./project.schema.json', import.meta.url));
 
@@ -20,7 +21,12 @@ export function findCodex() {
           '-Command',
           '(Get-AppxPackage -Name OpenAI.Codex).InstallLocation',
         ],
-        { encoding: 'utf8', windowsHide: true, timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] },
+        {
+          encoding: 'utf8',
+          windowsHide: true,
+          timeout: 10000,
+          stdio: ['ignore', 'pipe', 'ignore'],
+        },
       ).trim();
       const binary = join(root, 'app', 'resources', 'codex.exe');
       if (root && existsSync(binary)) return binary;
@@ -56,7 +62,8 @@ function run(args, input = '', timeout = 180000) {
         .at(-1);
       reject(
         Error(
-          detail?.slice(0, 320) || 'Codex could not respond. Check your connection and ChatGPT sign-in.',
+          detail?.slice(0, 320) ||
+            'Codex could not respond. Check your connection and ChatGPT sign-in.',
         ),
       );
     });
@@ -102,7 +109,13 @@ export async function ask(prompt, structured = false) {
   if (structured)
     args.push(
       '--output-schema',
-      structured === 'project' ? projectSchema : structured === 'task' ? taskSchema : schema,
+      structured === 'project'
+        ? projectSchema
+        : structured === 'task'
+          ? taskSchema
+          : structured === 'seating'
+            ? seatingSchema
+            : schema,
     );
   const { out } = await run([...args, '-'], prompt);
   if (!out) throw Error('Codex returned no result. Retry the request.');

@@ -18,6 +18,7 @@ const files = {
   '/app.js': 'public/app.js',
   '/interactions.js': 'public/interactions.js',
   '/productivity.js': 'public/productivity.js',
+  '/floors.js': 'public/floors.js',
   '/art.js': 'public/art.js',
   '/style.css': 'public/style.css',
   '/logo.svg': 'public/logo.svg',

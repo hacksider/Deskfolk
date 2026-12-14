@@ -50,6 +50,32 @@
         "required": ["name", "role", "trait", "method", "reason"]
       }
     },
+    "placements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "team": { "type": "string" }
+        },
+        "required": ["id", "team"]
+      }
+    },
+    "organizer": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string" },
+            "brief": { "type": "string" }
+          },
+          "required": ["id", "brief"]
+        }
+      ]
+    },
     "plan": {
       "type": "array",
       "items": {
@@ -73,5 +99,13 @@
       }
     }
   },
-  "required": ["answer", "recommendation", "plan", "hires", "productivity"]
+  "required": [
+    "answer",
+    "recommendation",
+    "plan",
+    "hires",
+    "productivity",
+    "placements",
+    "organizer"
+  ]
 }

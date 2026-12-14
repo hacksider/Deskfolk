@@ -43,6 +43,7 @@ test(
       '/app.js',
       '/interactions.js',
       '/productivity.js',
+      '/floors.js',
       '/art.js',
       '/marked.js',
       '/purify.js',
