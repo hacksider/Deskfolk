@@ -206,8 +206,16 @@ async function review(office, job, lead, blocker, followUp) {
             ? {
                 project: office.projects.get(job.projectId).name,
                 permission: job.permission,
+                git: job.git && {
+                  base: job.git.base,
+                  commit: job.git.commit,
+                  branch: job.git.branch,
+                  stats: job.git.stats,
+                  checked: job.git.checked,
+                  localOnly: job.localOnly,
+                },
                 interface:
-                  'Deskfolk mediates Git reads and branch edits. Shell and arbitrary test execution are disabled. Assess the actual patch and verification limits.',
+                  'Deskfolk mediates Git reads and branch edits. Git metadata is recorded by Deskfolk. Checked files passed syntax validation only. Shell and arbitrary test execution are disabled. Assess the actual patch and verification limits.',
               }
             : undefined,
         author: job.agent,

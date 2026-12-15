@@ -489,6 +489,25 @@ test('explicit local-only work stays private across review and edited revisions'
   assert.equal(remote(), first.git.base);
 });
 
+test('an owner can resume a held edit without automatically publishing its commit', async (t) => {
+  const { office, dev, id, replies, remote } = publishing(t);
+  const base = remote();
+  replies.push({ result: { answer: 'Need verification', ownerQuestion: 'Which test should I fix?' } });
+  const job = office.start(dev.id, 'task', 'Fix sum', null, 'You', null, { projectId: id });
+  await settle();
+  assert.equal(job.status, 'blocked');
+  assert.equal(job.localOnly, false);
+  replies.push(read, edit);
+  office.board.resolve(job.id, 0, 'Fix the addition regression.', null, { keepLocal: true });
+  await settle();
+  assert.equal(job.status, 'delivered');
+  assert.ok(job.git.commit);
+  assert.equal(job.localOnly, true);
+  office.decide(job.id, true);
+  assert.equal(remote(job.git.branch), '');
+  assert.equal(remote(), base);
+});
+
 test('a dirty checkout keeps its edits, then a retry syncs the existing remote branch', async (t) => {
   const { office, git, start, replies, remote, path } = publishing(t);
   replies.push(read, edit);

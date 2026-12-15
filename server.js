@@ -102,7 +102,7 @@ function dispatch(d) {
         noProject: d.noProject === true,
       }).id;
     case 'resolve':
-      return office.board.resolve(d.id, d.index, d.answer);
+      return office.board.resolve(d.id, d.index, d.answer, null, { keepLocal: d.keepLocal === true });
     case 'readCompletion':
       return office.board.readCompletion(d.id);
     case 'refreshPreview':

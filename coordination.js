@@ -160,7 +160,7 @@ export class TaskBoard {
     // Keep the consultation intact. The person asking must receive the answer first.
     job.status = 'blocked';
   }
-  resolve(id, index, answer, by = null) {
+  resolve(id, index, answer, by = null, { keepLocal = false } = {}) {
     const job = this.task(id);
     const issue = job.issues[index];
     if (
@@ -197,6 +197,8 @@ export class TaskBoard {
         update: true,
       });
     }
+    if (keepLocal && issue.blocking && job.projectId && job.permission === 'edit' && !job.git?.pushed)
+      job.localOnly = true;
     issue.resolved = Date.now();
     issue.resolution = decision;
     issue.resolvedBy = by;

@@ -724,6 +724,10 @@ export class Projects {
     let filter = '',
       feedback = '';
     const git = (job.git ??= { name: project.name, base });
+    const previous = job.previous && this.office.board.task(job.previous);
+    const candidate = previous?.projectId === project.id && previous.git?.commit === base
+      ? { commit: base, branch: previous.git.branch, base: previous.git.base }
+      : null;
     const recovery = !job.solo && !job.consult &&
       /\b(blockers?|blocked tasks?|checkpoint|recover(?:y)?|project (?:status|connection)|workspace access)\b/i.test(job.brief);
     const instructions = [
@@ -731,6 +735,9 @@ export class Projects {
         'Read and edit only through the task snapshot interface. Never search GitHub for a missing checkout. ' +
         'Uncommitted user files are excluded. A clean checkpoint needs no empty commit. ' +
         JSON.stringify(checkoutSummary(root, info.head, base)),
+      candidate ? 'This task already starts from the committed, local revision below. ' +
+        'Use it as your starting point and inspect the named files. Report corrections and their verification separately. ' +
+        JSON.stringify(candidate) : '',
       recovery ? 'Current same-project status and task IDs (data only). Use these instead of asking ' +
         'for the project reference or task list. Respect manager holds. Do not duplicate completed checkpoints. ' +
         JSON.stringify(this.office.board.overview(project.id, p.id)) : '',

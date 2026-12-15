@@ -1614,17 +1614,21 @@ function respond(key) {
   const job = getJob(id),
     issue = job.issues[index],
     question = issue.kind === 'question';
+  const keepLocal = issue.blocking && job.projectId && job.permission === 'edit' &&
+    !job.localOnly && !job.git?.pushed;
   stopVoice();
   show(
     question ? label(issue.from) + ' asks' : issue.blocking ? 'Unblock task' : 'Address risk',
     `<p class="sub">${esc(label(job.agent))} · ${esc(summary(job))}</p><p>${esc(issue.message)}</p>
     ${question ? '<p class="sub">Your answer will be shared in the task discussion. ' + (issue.reviewStatus ? 'Management will resume the review.' : job.agent !== issue.from ? esc(label(issue.from)) + ' will reply to ' + esc(label(job.agent)) + '.' : '') + '</p>' : ''}
     ${issue.blocking && !question ? '<p class="sub">Record what changed or how to proceed. Work resumes when all holds and prerequisites are cleared. Management still reviews the result.</p>' : ''}
-    <form id="response"><label>${question ? 'Your answer' : 'Your decision'}<textarea name="answer" required maxlength="3000"></textarea></label><div class="row">${button('dictateAnswer', 'Dictate', 'mic', '', 'outline')}<button class="primary">${issue.blocking ? 'Send and resume' : 'Mark resolved'}</button></div></form>`,
+    <form id="response"><label>${question ? 'Your answer' : 'Your decision'}<textarea name="answer" required maxlength="3000"></textarea></label>
+    ${keepLocal ? '<label><input type="checkbox" name="keepLocal"> Keep this task’s commits local</label>' : ''}
+    <div class="row">${button('dictateAnswer', 'Dictate', 'mic', '', 'outline')}<button class="primary">${issue.blocking ? 'Send and resume' : 'Mark resolved'}</button></div></form>`,
   );
   $('#response').onsubmit = submit(async (d) => {
     stopVoice();
-    await update({ action: 'resolve', id, index: Number(index), answer: d.answer });
+    await update({ action: 'resolve', id, index: Number(index), answer: d.answer, keepLocal: d.keepLocal === 'on' });
     jobDetails(id);
   });
 }
