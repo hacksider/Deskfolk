@@ -478,7 +478,7 @@ export class Projects {
     if (typeof notes !== 'string' || notes.length > 2000)
       throw Error('Use up to 2,000 characters for project notes.');
     this.get(id).notes = notes.trim();
-    this.office.save();
+    this.office.schedule();
   }
   // Derive continuity from saved, accepted work. No separate model or summary job.
   recall(job, person) {

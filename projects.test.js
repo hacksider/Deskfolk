@@ -515,6 +515,53 @@ test('managers see the full regression patch and matching project notes on local
   assert.ok(prompt.includes(job.git.commit));
 });
 
+test('a new patch or matching evidence can reopen a quality review without retrying stale work', async (t) => {
+  const { office, id, start, replies, calls, state, vp } = fixture(t);
+  office.projects.configure({ id, automatic: true });
+  office.autoReview = () => {};
+  replies.push(read, edit);
+  const first = start();
+  await settle();
+  const reject = (job) => {
+    office.decide(job.id, false, 'Verify this revision', false,
+      { hold: 'Still needs testing', reviewer: vp.id });
+    return state.jobs.find((j) => j.previous === job.id);
+  };
+  const correction = reject(first);
+  // An existing office recorded the first recovery without an input fingerprint.
+  replies.push({ result, edits: [{ path: 'regression.txt', find: '', replace: 'assert addition' }] });
+  office.board.resolve(correction.id, 0, 'Add the regression case.', vp.id);
+  correction.recovery = { finished: Date.now() };
+  correction.recoveryUsed = true;
+  await settle();
+  assert.equal(correction.status, 'delivered', correction.error);
+  correction.rework = 3;
+  const verify = reject(correction);
+  replies.push({ accept: true, answer: 'Check this locally.' }, { result },
+    { accept: false, answer: 'Need runtime evidence.' });
+  office.managed = true;
+  office.schedule();
+  await settle();
+  assert.equal(verify.status, 'revision', verify.reviewError);
+  assert.equal(verify.localOnly, true);
+  assert.equal(verify.git.commit, correction.git.commit);
+  const prompt = calls.find((c) => c.format === 'decision').prompt;
+  assert.match(prompt, /assert addition/);
+  assert.ok(prompt.includes(correction.git.commit));
+  const waiting = state.jobs.find((j) => j.previous === verify.id);
+  office.projects.saveNotes(id, first.git.commit + ' unrelated evidence');
+  await settle();
+  assert.equal(waiting.status, 'blocked');
+  assert.equal(waiting.recovery, undefined);
+  replies.push({ accept: true, answer: 'Verify the runner report.' }, { result },
+    { accept: true, answer: 'Regression verified.' });
+  office.projects.saveNotes(id, verify.git.commit + ' runner passed');
+  await settle();
+  assert.equal(waiting.status, 'accepted', waiting.reviewError);
+  assert.equal(waiting.git.commit, verify.git.commit);
+  assert.equal(calls.filter((c) => c.format === 'decision').length, 4);
+});
+
 test('opted-in local integration waits for acceptance and never touches the remote', async (t) => {
   const { office, git, start, replies, remote, id } = publishing(t);
   office.projects.configure({ id, automatic: true, autoPush: true, syncMain: true, syncLocal: true });
