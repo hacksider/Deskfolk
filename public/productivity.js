@@ -114,14 +114,19 @@ export function projectProgress(jobs) {
 
 // Count each open assignment once, with whoever currently has the next step.
 // Delivery credit remains with the author, even while a manager reviews it.
+export const ticketLimit = 20;
+export function ticketOwner(job) {
+  if (job.type !== 'task' || ['cancelled', 'revision', 'retried', 'accepted'].includes(job.status)) return;
+  if (job.issues?.some((i) => i.kind === 'question' && !i.resolved)) return;
+  if (job.reviewing || job.reviewHelp?.to) return job.reviewing || job.reviewHelp.to;
+  if (job.status === 'delivered') return job.reviewLead || job.accountable;
+  if (['working', 'queued', 'waiting', 'blocked', 'failed'].includes(job.status))
+    return job.consult?.agent || job.agent;
+}
 export function workload(jobs) {
   const counts = new Map();
   for (const job of jobs) {
-    if (job.type !== 'task' || ['cancelled', 'revision', 'retried'].includes(job.status)) continue;
-    let owner = job.reviewing || job.reviewHelp?.to;
-    if (!owner && job.status === 'delivered') owner = job.reviewLead || job.accountable;
-    if (!owner && ['working', 'queued', 'waiting', 'blocked', 'failed'].includes(job.status))
-      owner = job.consult?.agent || job.agent;
+    const owner = ticketOwner(job);
     if (owner) counts.set(owner, (counts.get(owner) || 0) + 1);
   }
   return counts;

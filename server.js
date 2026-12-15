@@ -65,7 +65,7 @@ function dispatch(d) {
       return;
     case 'hiring':
       state.requireApproval = d.enabled !== true;
-      save();
+      office.schedule();
       return;
     case 'configureProject':
       return office.projects.configure(d);

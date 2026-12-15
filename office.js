@@ -6,6 +6,7 @@ import { defaultTeam, plans, planFor, rooms, prints, gallery } from './public/fl
 import { experience, tips } from './learning.js';
 import { randomUUID, randomInt } from 'node:crypto';
 import { dispatchReviews } from './deliveries.js';
+import { balanceWork } from './staffing.js';
 
 const greeting = (text, extra = {}) => ({ text, time: Date.now(), ...extra });
 const toolPolicy = [
@@ -584,6 +585,7 @@ export class Office {
     return job;
   }
   schedule() {
+    balanceWork(this);
     if (this.managed) dispatchReviews(this);
     // Oldest ready work wins each free slot. Waiting jobs never occupy a slot.
     const runs = [];

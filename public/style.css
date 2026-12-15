@@ -507,6 +507,10 @@ h3 {
   color: #5234ae;
   background: #eae4ff;
 }
+.open-count.overload {
+  color: #8b3307;
+  background: #ffebcc;
+}
 small,
 .sub {
   display: block;

@@ -2,7 +2,7 @@ import { interactions } from '/interactions.js';
 import { contributions, tips, sharedTip } from '/learning.js';
 import { rooms, plans, planFor, lookFor, prints, pets, walkers } from './floors.js';
 import { responsibility } from './positions.js';
-import { activeWorker, activityTime, periods, productivity, projectProgress, scopedTasks, tickets, workload } from './productivity.js';
+import { activeWorker, activityTime, periods, productivity, projectProgress, scopedTasks, ticketLimit, tickets, workload } from './productivity.js';
 import { marked } from '/marked.js';
 import purify from '/purify.js';
 import { avatar, drawRoom } from './art.js';
@@ -141,7 +141,8 @@ function card(p, profile = false) {
   return `<button class="card ${!profile && p.id === selected ? 'selected' : ''}" data-action="${profile ? 'profile' : 'select'}" data-id="${p.id}">${face(p)}
   <span class="details"><b>${esc(p.name)}</b><small>${esc(p.role)}</small>
   <span class="presence"><span>${dot(active)}${active?.reviewing ? 'Reviewing' : active ? 'Working' : 'Available'}</span>
-  <span class="open-count${count ? ' loaded' : ''}">${count} open</span></span></span>${profile ? '<span class="right">' + icon('chevron-right') + '</span>' : ''}</button>`;
+  <span class="open-count${count > ticketLimit ? ' overload' : count ? ' loaded' : ''}">${count} open</span></span>
+  ${count > ticketLimit ? '<small>Needs help · VP notified</small>' : ''}</span>${profile ? '<span class="right">' + icon('chevron-right') + '</span>' : ''}</button>`;
 }
 function roomPeople() {
   return (layout[page]?.people || []).map((p) => ({ ...p, working: !!working(p) }));
@@ -2047,7 +2048,7 @@ function preferences() {
     <div class="line"><b>Team breaks</b><span class="pill">Idle time only</span></div>
     <small>Everyone, including the VP, can take a break between assignments. Tasks, questions and reviews take priority immediately.</small>
     <label class="line">VP can hire<input type="checkbox" id="vpHiring" ${state.requireApproval ? '' : 'checked'}></label>
-    <small>Your VP can hire up to three AI employees per request and assign them work. Linked projects grant access automatically unless restricted. Only you can fire employees.</small>
+    <small>Your VP can hire up to three AI employees per request. Above ${ticketLimit} open tickets, employees share unstarted work with available teammates. If a new ticket puts them over the limit again, they can hire a specialist through the VP when this switch is on. Project access restrictions still apply.</small>
     <label class="line">Automatic office banter<input type="checkbox" id="banter" ${state.quiet ? '' : 'checked'}></label>
     <small>Banter and coffee breaks are simulated locally and use zero model tokens. This switch controls automatic scenes only.</small>
     <label class="line">Read new replies aloud<input type="checkbox" id="autoplay" ${localStorage.autoplay === 'true' ? 'checked' : ''}></label>
