@@ -262,6 +262,8 @@ async function review(office, job, lead, blocker, followUp) {
                 git: job.git && {
                   base: job.git.base,
                   commit: job.git.commit,
+                  tree: job.git.tree,
+                  reviewedSnapshot: job.git.reviewedSnapshot,
                   branch: job.git.branch,
                   stats: job.git.stats,
                   checked: job.git.checked,

@@ -585,6 +585,27 @@ test('a verification-only revision publishes the approved tree without rejected 
   assert.equal(remote(), final.git.commit);
 });
 
+test('another verification of a consolidated draft preserves its tested commit and tree', async (t) => {
+  const { office, git, start, replies, state } = fixture(t);
+  office.autoReview = () => {};
+  replies.push(read, edit, { result }, { result });
+  const initial = start({ localOnly: true });
+  await settle();
+  office.decide(initial.id, false, 'Verify');
+  await settle();
+  const reviewed = state.jobs.find((j) => j.previous === initial.id);
+  // Force a different timestamp so an unnecessary commit cannot pass by coincidence.
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  office.decide(reviewed.id, false, 'Check the test evidence');
+  await settle();
+  const latest = state.jobs.find((j) => j.previous === reviewed.id);
+  assert.equal(latest.status, 'delivered', latest.error);
+  assert.notEqual(latest.git.branch, reviewed.git.branch);
+  assert.equal(latest.git.commit, reviewed.git.commit);
+  assert.equal(latest.git.tree, git('rev-parse', reviewed.git.commit + '^{tree}'));
+  assert.equal(latest.git.base, initial.git.base);
+});
+
 test('explicit local-only work stays private across review and edited revisions', async (t) => {
   const { office, dev, id, replies, remote, state } = publishing(t);
   replies.push(read, edit, { result, edits: [{ path: 'tests.txt', find: '', replace: 'ok' }] });

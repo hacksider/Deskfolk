@@ -538,12 +538,15 @@ export class Projects {
     if (tree !== cmd(root, ['rev-parse', base + '^{tree}']).trim()) {
       cmd(root, ['diff', '--no-ext-diff', '--no-textconv', '--check', base, tip, '--']);
       const stats = cmd(root, ['diff', '--no-ext-diff', '--no-textconv', '--stat', base, tip, '--']).trim();
-      const commit = cmd(root, ['commit-tree', tree, '-p', base], {
+      // A verification-only pass over an already consolidated commit must
+      // preserve the tested identity. A new branch keeps the old review intact.
+      const reuse = !g.commit && step.git?.consolidated && step.git.commit === tip && step.git.base === base;
+      const commit = reuse ? tip : cmd(root, ['commit-tree', tree, '-p', base], {
         input: 'Apply reviewed project revision\n',
       }).trim();
       const branch = 'deskfolk/' + randomUUID();
       cmd(root, ['update-ref', 'refs/heads/' + branch, commit, '0'.repeat(commit.length)]);
-      Object.assign(delivery, { commit, branch, stats, checked: [...checked] });
+      Object.assign(delivery, { commit, branch, stats, tree, checked: [...checked] });
     }
     job.git = delivery;
   }
