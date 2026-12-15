@@ -105,6 +105,15 @@ function checkCheckout(project, g) {
   return true;
 }
 
+function syncCheckout(project, g) {
+  if (checkCheckout(project, g)) {
+    cmd(project.path, ['-c', 'merge.autoStash=false', 'merge', '--ff-only', '--no-overwrite-ignore',
+      '--no-edit', '--no-autostash', g.commit]);
+  }
+  project.head = g.commit;
+  g.localSynced = Date.now();
+}
+
 function advanceMain(project, g, url, remoteHead) {
   const root = project.path;
   if (remoteHead !== g.base && remoteHead !== g.commit)
@@ -118,16 +127,12 @@ function advanceMain(project, g, url, remoteHead) {
   }
   g.mainPushed ??= Date.now();
   // The remote operation can take time. Recheck before touching the worktree.
-  if (checkCheckout(project, g)) {
-    cmd(root, ['-c', 'merge.autoStash=false', 'merge', '--ff-only', '--no-overwrite-ignore',
-      '--no-edit', '--no-autostash', g.commit]);
-  }
+  syncCheckout(project, g);
   const tracking = 'refs/remotes/origin/main';
   const old = cmd(root, ['rev-parse', '-q', '--verify', tracking], { allowOne: true }).trim();
   if (!old || old === g.base)
     cmd(root, ['update-ref', tracking, g.commit, old || '0'.repeat(g.commit.length)]);
   g.synced = Date.now();
-  project.head = g.commit;
 }
 function inspect(path) {
   if (typeof path !== 'string' || !isAbsolute(path) || /^[\\/]{2}|[\r\n\0]/.test(path))
@@ -449,6 +454,7 @@ export class Projects {
     blocked = [],
     autoPush = false,
     syncMain = false,
+    syncLocal = false,
     testUrl,
     previewLabel,
   }) {
@@ -474,6 +480,7 @@ export class Projects {
         ? destination(project.path).fingerprint
         : undefined;
     project.syncMain = !!project.pushTarget && syncMain === true;
+    project.syncLocal = project.kind !== 'office' && syncLocal === true;
     if (testUrl !== undefined) project.testUrl = address;
     if (typeof previewLabel === 'string') project.previewLabel = previewLabel.trim().slice(0, 100);
     if (!id) this.items.push(project);
@@ -671,7 +678,25 @@ export class Projects {
   pushAfterReview(job) {
     if (job.status !== 'accepted' || !job.git?.commit || job.git.reversal || !job.projectId) return;
     const project = this.items.find((p) => p.id === job.projectId);
-    if (job.localOnly || (!project?.pushTarget && !job.pushTarget)) return;
+    if (job.localOnly || (!project?.pushTarget && !job.pushTarget)) {
+      if (!project?.syncLocal || job.git.localSynced || job.permission !== 'edit') return;
+      try {
+        this.require(project.id, job.agent);
+        if (project.grants[job.agent] === 'read') throw Error('Edit permission was revoked.');
+        const info = inspect(project.path);
+        if (info.metadata !== project.metadata || info.path !== project.path)
+          throw Error('Project location changed. Reconnect the repository.');
+        checkBranch(project.path, job.git);
+        syncCheckout(project, job.git);
+        delete job.git.localError;
+        this.office.board.note(this.office.person(job.agent), job,
+          'Synced approved commit ' + job.git.commit.slice(0, 10) + ' to local main. No push.');
+      } catch (error) {
+        job.git.localError = error.message;
+        this.office.board.flag(job, job.agent, 'Local sync pending. ' + error.message, false, 'sync', 'local');
+      }
+      return;
+    }
     try {
       this.push(job.id, true);
     } catch (error) {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { productivity, projectProgress, scopedTasks, briefing, workload, tickets } from './public/productivity.js';
+import { productivity, projectCommits, projectProgress, scopedTasks, briefing, workload, tickets } from './public/productivity.js';
 import { newOffice, Office } from './office.js';
 
 const at = (date) => new Date(2026, 11, date, 12).getTime();
@@ -15,6 +15,19 @@ const task = (status, day = 14, extra = {}) => ({
   status,
   time: at(day),
   ...extra,
+});
+
+test('commit history distinguishes local main, drafts and published work and omits read snapshots', () => {
+  const rows = projectCommits([
+    task('revision', 11, { git: { commit: 'draft' } }),
+    task('accepted', 12, { git: { base: 'draft' } }),
+    task('accepted', 13, { git: { commit: 'published', synced: 1 } }),
+    task('accepted', 14, { git: { commit: 'local', localSynced: 1 }, localOnly: true }),
+  ]);
+  assert.deepEqual(rows.map(({ commit, state }) => [commit, state]), [
+    ['local', 'On local main'], ['published', 'Main synced'], ['draft', 'Local branch'],
+  ]);
+  assert.equal(rows[2].reason, 'Revision requested');
 });
 
 test('project progress distinguishes a hold, active work, final review and publishing', () => {

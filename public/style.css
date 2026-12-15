@@ -1416,7 +1416,7 @@ dialog:has(.status-board) { width: min(760px, 94vw); }
 .work-counts [data-id=blocked] b { color: #ad471c; }
 .work-counts [data-id=accepted] b, .request-row .ok { color: #14704e; }
 .work-tabs {
-  grid-template-columns: 1fr 1fr 1.35fr 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1.35fr 1fr 1fr 1fr;
   background: #f5f5fa;
   padding: 4px;
   border-radius: 12px;
@@ -1567,7 +1567,7 @@ dialog:has(.lanes) .heading { margin-bottom: 8px; }
   .board-tools button, .board-tools #ticketPerson { font-size: 12px; padding: 8px; }
   .lanes { grid-template-columns: repeat(5, minmax(246px, 82%)); scroll-snap-type: x proximity; }
   .lane { scroll-snap-align: start; }
-  .work-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .work-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 980px) {
   .live-strip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 3px; }

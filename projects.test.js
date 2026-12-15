@@ -496,6 +496,55 @@ function publishing(t) {
   return f;
 }
 
+test('managers see the full regression patch and matching project notes on local review', async (t) => {
+  const { office, id, start, replies, calls } = fixture(t);
+  office.projects.configure({ id, automatic: true });
+  office.projects.saveNotes(id, 'Runner evidence for the test snapshot');
+  const body = 'sample\n'.repeat(4500) + 'final assertion\n';
+  replies.push({ result, edits: [{ path: 'test.txt', find: '', replace: body }] },
+    { answer: 'Reviewed.', accept: true });
+  office.managed = true;
+  const job = start({ localOnly: true });
+  await settle();
+  assert.equal(job.status, 'accepted', job.reviewError);
+  const prompt = calls.find((c) => c.format === 'decision').prompt;
+  assert.match(prompt, /Runner evidence for the test snapshot/);
+  assert.match(prompt, /final assertion/);
+  assert.match(prompt, /"patchTruncated":false/);
+  assert.ok(prompt.includes(job.git.commit));
+});
+
+test('opted-in local integration waits for acceptance and never touches the remote', async (t) => {
+  const { office, git, start, replies, remote, id } = publishing(t);
+  office.projects.configure({ id, automatic: true, autoPush: true, syncMain: true, syncLocal: true });
+  const base = remote();
+  replies.push(read, edit);
+  const job = start({ localOnly: true });
+  await settle();
+  assert.equal(git('rev-parse', 'HEAD'), base);
+  office.decide(job.id, true);
+  assert.ok(job.git.localSynced, job.git.localError);
+  assert.equal(git('rev-parse', 'HEAD'), job.git.commit);
+  assert.equal(remote(), base);
+  assert.equal(remote(job.git.branch), '');
+  assert.equal(job.git.pushed, undefined);
+  assert.equal(job.git.synced, undefined);
+});
+
+test('local integration leaves uncommitted work alone and preserves the proposed commit', async (t) => {
+  const { office, git, start, replies, id, path } = fixture(t);
+  office.projects.configure({ id, automatic: true, syncLocal: true });
+  replies.push(read, edit);
+  const job = start({ localOnly: true });
+  await settle();
+  writeFileSync(join(path, 'sum.cjs'), 'work in progress');
+  office.decide(job.id, true);
+  assert.match(job.git.localError, /Local work/);
+  assert.equal(git('rev-parse', 'HEAD'), job.git.base);
+  assert.equal(git('rev-parse', job.git.branch), job.git.commit);
+  assert.equal(readFileSync(join(path, 'sum.cjs'), 'utf8'), 'work in progress');
+});
+
 test('management approval publishes and fast-forwards the clean checkout exactly once', async (t) => {
   const { office, git, start, replies, remote, path } = publishing(t);
   const base = git('rev-parse', 'HEAD');

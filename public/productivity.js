@@ -49,6 +49,26 @@ export function activityTime(job) {
     job.issues?.at(-1)?.resolved || job.issues?.at(-1)?.time || 0, job.git?.pushed || 0);
 }
 
+// Use recorded Git objects only. A read snapshot is not a new commit.
+export function projectCommits(jobs) {
+  const commits = [];
+  for (const job of jobs) {
+    if (job.type !== 'task' || !job.git?.commit) continue;
+    const git = job.git;
+    const state = git.synced ? 'Main synced' : git.mainPushed ? 'On origin/main'
+      : git.pushed ? 'On remote branch' : git.localSynced ? 'On local main' : 'Local branch';
+    const reason = git.reversal ? 'Reversed on a separate branch' : git.pushError || git.localError ||
+      (job.status === 'revision' ? 'Revision requested' : job.status === 'cancelled' ? 'Cancelled'
+      : job.status !== 'accepted' ? 'Awaiting acceptance' : git.pushed ? 'Accepted'
+      : job.localOnly ? 'Local only for this task' : 'Accepted locally');
+    commits.push({ job, commit: git.commit, branch: git.branch, state, reason,
+      time: job.completed || job.time });
+    if (git.reversal?.commit) commits.push({ job, ...git.reversal, state: 'Local branch',
+      reason: 'Restores the original snapshot', time: git.reversal.time || job.decided || job.time });
+  }
+  return commits.sort((a, b) => b.time - a.time);
+}
+
 // A completed planning chat is not a completed assignment. Group its current steps,
 // following revisions back to the owner's original wording.
 function ownerRequests(jobs, current) {

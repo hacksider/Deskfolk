@@ -2,7 +2,7 @@ import { interactions } from '/interactions.js';
 import { contributions, tips, sharedTip } from '/learning.js';
 import { rooms, plans, planFor, lookFor, prints, pets, walkers } from './floors.js';
 import { responsibility } from './positions.js';
-import { activeWorker, activityTime, periods, productivity, projectProgress, scopedTasks, ticketLimit, tickets, workload } from './productivity.js';
+import { activeWorker, activityTime, periods, productivity, projectCommits, projectProgress, scopedTasks, ticketLimit, tickets, workload } from './productivity.js';
 import { marked } from '/marked.js';
 import purify from '/purify.js';
 import { avatar, drawRoom } from './art.js';
@@ -1009,7 +1009,7 @@ function commitNote(j) {
   if (!g?.commit) return '';
   const target = g.reversal ? 'Reversed' : g.synced ? 'Published to main and synced' :
     g.mainPushed ? 'Published to main' : g.pushed ? 'Published to branch' :
-    j.status === 'accepted' ? 'Local commit' : 'Local draft';
+    g.localSynced ? 'Local main · No push' : j.status === 'accepted' ? 'Local commit' : 'Local draft';
   return '<small class="commit-line">' + icon('git-commit-horizontal') + esc(g.commit.slice(0, 10)) + ' · ' + target + '</small>';
 }
 function statusRow(j) {
@@ -1041,6 +1041,19 @@ function requestRow(r) {
     ${icon('chevron-right')}</button>`;
 }
 const ticketKey = (id) => 'DF-' + id.slice(0, 7).toUpperCase();
+function commitList() {
+  const rows = projectCommits(scopeJobs(statusScope));
+  if (!rows.length) return '<p class="sub">No Deskfolk commits recorded here yet. Read-only tasks and reports produce no Git changes.</p>';
+  return `<h3>Deskfolk commits · ${rows.length}</h3>
+    <p class="sub">Each code change starts on a local task branch. Select a commit to review the ticket and its publication settings. To see all local branches in Git, run <code>git log --all --oneline --decorate</code>.</p>
+    ${rows.map(({ job, commit, branch, state, reason, time }) => `
+      <button class="report-card work-row" data-action="statusJob" data-id="${job.id}">
+        ${icon('git-commit-horizontal')}<span><b>${esc(commit.slice(0, 10))} · ${esc(state)}</b>
+        <small>${esc(scopeName(job.projectId))} · ${esc(label(job.agent))} · ${stamp(time)}</small>
+        <strong>${esc(statusTitle(job))}</strong>
+        <code>${esc(branch)}</code><small>${esc(reason)}</small></span>${icon('chevron-right')}
+      </button>`).join('')}`;
+}
 function ticketCard({ job, assignee, question, dependencies }) {
   const mine = assignee === 'owner';
   const owner = person(assignee);
@@ -1111,7 +1124,7 @@ function statusBoard() {
     ['reviewing', 'In review', reviewing], ['accepted', 'Accepted', accepted],
   ];
   const list = (rows) => rows.map(statusRow).join('') || '<p class="sub">No assignments in this view.</p>';
-  const links = [['board', 'Board'], ['overview', 'Overview'], ['requests', 'Your requests'], ['team', 'People'], ['history', 'History']];
+  const links = [['board', 'Board'], ['overview', 'Overview'], ['requests', 'Your requests'], ['team', 'People'], ['commits', 'Commits'], ['history', 'History']];
   const showMore = (key, title) => button('statusView', title, 'arrow-right', key, 'link');
   let body;
   if (statusView === 'board') {
@@ -1141,6 +1154,8 @@ function statusBoard() {
     const id = statusView.slice(7);
     body = showMore('team', 'All people') + '<h3>' + esc(label(id)) + '</h3>' +
       list([...new Set(metrics.flatMap(([, , rows]) => rows))].filter((j) => j.agent === id || activeWorker(j) === id));
+  } else if (statusView === 'commits') {
+    body = commitList();
   } else if (statusView === 'history') {
     body = '<h3>Cancelled work and earlier drafts</h3><p class="sub">These versions do not count as accepted deliveries.</p>' + list(history);
   } else if (statusView === 'overview') {
@@ -1268,6 +1283,8 @@ function permissionForm(id) {
       <option value="main" ${project?.syncMain ? 'selected' : ''}>Publish to main and sync folder</option>
     </select></label>
     <p class="sub">Main mode publishes a task branch, then updates origin/main and your clean main checkout by fast-forward only. Include “local only” in an assignment to skip publishing.</p>
+    <label class="line">Sync approved local-only commits to local main<input type="checkbox" name="syncLocal" ${project?.syncLocal ? 'checked' : ''}></label>
+    <small>Updates a clean main folder only when it still matches the starting commit. This setting never pushes to GitHub.</small>
     </div><details><summary>Access exceptions (optional)</summary>
     ${live()
       .map(
@@ -1319,6 +1336,7 @@ function permissionForm(id) {
       automatic: true,
       autoPush: ['origin', 'main'].includes(d.publish),
       syncMain: d.publish === 'main',
+      syncLocal: !!d.syncLocal,
       blocked,
     });
     projectsList();
@@ -1405,6 +1423,7 @@ function gitStatus(j) {
       g?.commit
         ? `<p>Local commit <b>${esc(g.commit.slice(0, 10))}</b></p><code>${esc(g.branch)}</code><pre>${esc(g.stats)}</pre>
       <small>Git whitespace checks passed. ${g.checked.length} JS or JSON files validated. Deskfolk did not run project tests.</small>
+      ${g.localError ? '<p class="alert">Local sync pending · ' + esc(g.localError) + '</p>' : g.localSynced && !g.pushed ? '<p>Synced to local main · No push</p>' : ''}
       ${g.consolidated ? '<p>Includes the full revision from ' + esc(g.reviewedSnapshot.slice(0, 10)) + '.</p>' : ''}
       ${g.pushed ? '<p>' + (g.synced ? 'Published to origin/main · Folder synced' : g.mainPushed ? 'Published to origin/main · Folder sync pending' : 'Task branch published to origin') + ' · ' + today(g.synced || g.pushed) + '</p>' : j.localOnly ? '<p>Local only · Automatic publishing off for this task</p>' : ''}
       ${g.pushError ? '<p class="alert">' + esc(g.pushError) + (g.retryAt ? ' Automatic retry scheduled.' : '') + '</p>' : ''}

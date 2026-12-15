@@ -216,7 +216,11 @@ async function review(office, job, lead, blocker, followUp) {
     const projectPlan = office.state.jobs.find((plan) => plan.id === job.planId && plan.projectGoal);
     const goal = job.goalReview && projectPlan;
     if ((blocker || followUp) && !risks.length) return;
-    const patch = !followUp && job.git?.commit ? office.projects.diff(job.id) : '';
+    const previous = job.previous && office.board.task(job.previous);
+    const candidate = job.git?.commit ? job : previous?.git?.commit &&
+      previous.projectId === job.projectId && previous.git.commit === job.git?.base ? previous : null;
+    const patch = !followUp && candidate ? office.projects.diff(candidate.id) : '';
+    const patchLimit = 96000;
     const since = recovery ? job.recovery.started : 0;
     const remaining = Math.max(
       0,
@@ -252,6 +256,8 @@ async function review(office, job, lead, blocker, followUp) {
           job.projectId && office.projects.get(job.projectId).kind !== 'office'
             ? {
                 project: office.projects.get(job.projectId).name,
+                projectNotes: office.projects.get(job.projectId).notes,
+                patchCommit: candidate?.git.commit,
                 permission: job.permission,
                 git: job.git && {
                   base: job.git.base,
@@ -295,8 +301,8 @@ async function review(office, job, lead, blocker, followUp) {
         previousDecision: recovery ? blocker.signoff?.reason : undefined,
         risks: risks.map((i) => i.message),
         suggestions: tips(job).map((n) => n.lesson),
-        patch: patch.slice(0, 24000),
-        patchTruncated: patch.length > 24000,
+        patch: patch.slice(0, patchLimit),
+        patchTruncated: patch.length > patchLimit,
       }),
     ].join('\n');
     const result = await office.ask(prompt, 'decision');

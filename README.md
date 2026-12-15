@@ -1,4 +1,4 @@
-# Deskfolk 4.9.0
+# Deskfolk 5.0.0
 
 **You’re the CEO. Your first customer is at the door.** There’s one bike left in the shop and two people just booked it. Click Mara’s desk, grab the mic, and give your VP her first assignment.
 
@@ -120,6 +120,8 @@ Different employees can work simultaneously, including on independent code chang
 
 Code changes start on **local `deskfolk/*` branches**. To publish automatically, choose **Projects → Access → Publish to main and sync folder**. After management approval, Deskfolk pushes a task branch and fast-forwards GitHub and your clean local `main` when both match the reviewed starting point. Use **Push new task branches to origin** to leave `main` alone.
 
+Want approved changes in your working folder while keeping them off GitHub? Enable **Projects → Access → Sync approved local-only commits to local main**. Deskfolk only advances a clean `main` at the expected starting commit. If you have local edits or the branch has moved, the task commit stays on its own branch. Check **Project status → Commits** for its location and the reason sync stopped.
+
 In the linked repository, try these commands.
 
 ```powershell
@@ -137,7 +139,7 @@ Clone or download and extract the [source](https://github.com/hacksider/Deskfolk
 | --- | --- | --- |
 | Run this copy | **Start Deskfolk.bat** | Opens [your office](http://127.0.0.1:4376) from this folder. Needs Node.js 22.13+ with npm and downloads missing web assets on first use. |
 | Install for my Windows account | **Install Deskfolk.bat** | Installs into `%LOCALAPPDATA%\Programs\Deskfolk` and adds desktop and Start menu shortcuts. |
-| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-4.9.0.exe`. Copy just the EXE to the other PC and run it. |
+| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-5.0.0.exe`. Copy just the EXE to the other PC and run it. |
 
 **Already have an office?** Use the launcher in its original folder. A separate installation starts with a fresh office because records are keyed to the app location. Keep the console open while people work. Run one copy at a time. Close it after the team finishes before updating.
 

@@ -520,7 +520,8 @@ export class TaskBoard {
       ...steps.filter((step) => step.git?.commit).map(({ git, localOnly }) =>
         'Git · ' + git.commit.slice(0, 10) + ' · ' +
         (git.synced ? 'Published to main and synced locally' : git.mainPushed ? 'Published to main, local sync pending' :
-          git.pushed ? 'Published to ' + git.branch : localOnly ? 'Local only' : 'Local branch') +
+          git.pushed ? 'Published to ' + git.branch : git.localSynced ? 'On local main' : localOnly ? 'Local only' : 'Local branch') +
+        (git.localError ? ' · ' + git.localError : '') +
         (git.pushError ? ' · ' + git.pushError : '')),
       job.decisionNote && 'Review · ' + short(job.decisionNote, 200),
       signed.length &&
