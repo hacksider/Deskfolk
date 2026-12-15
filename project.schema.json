@@ -52,6 +52,20 @@
             "answer": {
               "type": "string"
             },
+            "change": {
+              "anyOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "title": { "type": "string" },
+                    "why": { "type": "string" }
+                  },
+                  "required": ["title", "why"]
+                }
+              ]
+            },
             "delegate": { "type": ["string", "null"] },
             "requests": {
               "type": "array",
@@ -121,7 +135,7 @@
               ]
             }
           },
-          "required": ["answer", "delegate", "requests", "lesson", "reflection", "ownerQuestion", "report", "next", "issue", "consult"]
+          "required": ["answer", "change", "delegate", "requests", "lesson", "reflection", "ownerQuestion", "report", "next", "issue", "consult"]
         }
       ]
     }

@@ -1,4 +1,4 @@
-# Deskfolk 5.0.1
+# Deskfolk 5.0.2
 
 **You’re the CEO. Your first customer is at the door.** There’s one bike left in the shop and two people just booked it. Click Mara’s desk, grab the mic, and give your VP her first assignment.
 
@@ -134,6 +134,8 @@ Deskfolk matches relevant words in saved records. It respects project access and
 
 Open **Projects → Project status → Commits**. In this example, Iris’s regression test is on local `main`. Theo’s draft is still on its own branch awaiting review. Select either row to open the ticket and inspect the change.
 
+New Git messages use a short title and explain why the change matters. Deskfolk lists the changed files and checks it performed. The local Board shows who made the change. Older Git commits keep their original messages and IDs.
+
 <a href="docs/images/commits.png"><img src="docs/images/commits.png" width="600" alt="Two sample Bike Club commits, one on a local branch awaiting acceptance and the other synced to local main without a push"></a>
 
 Connect a trusted local repository under **Projects**. Choose **Make active for VP chat** so Mara can answer “What’s still blocked?” from the right checkout and task list, even after a restart. Name another project or choose **Chat · No project** for a one-off message. Deskfolk automatically grants access for assigned work within your exceptions. Reading code, writing requirements or reviewing a task may produce a report without a commit.
@@ -163,7 +165,7 @@ Clone or download and extract the [source](https://github.com/hacksider/Deskfolk
 | --- | --- | --- |
 | Run this copy | **Start Deskfolk.bat** | Opens [your office](http://127.0.0.1:4376) from this folder. Needs Node.js 22.13+ with npm and downloads missing web assets on first use. |
 | Install for my Windows account | **Install Deskfolk.bat** | Installs into `%LOCALAPPDATA%\Programs\Deskfolk` and adds desktop and Start menu shortcuts. |
-| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-5.0.1.exe`. Copy just the EXE to the other PC and run it. |
+| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-5.0.2.exe`. Copy just the EXE to the other PC and run it. |
 
 **Already have an office?** Use the launcher in its original folder. A separate installation starts with a fresh office because records are keyed to the app location. Keep the console open while people work. Run one copy at a time. Close it after the team finishes before updating.
 

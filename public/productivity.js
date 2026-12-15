@@ -61,7 +61,7 @@ export function projectCommits(jobs) {
       (job.status === 'revision' ? 'Revision requested' : job.status === 'cancelled' ? 'Cancelled'
       : job.status !== 'accepted' ? 'Awaiting acceptance' : git.pushed ? 'Accepted'
       : job.localOnly ? 'Local only for this task' : 'Accepted locally');
-    commits.push({ job, commit: git.commit, branch: git.branch, state, reason,
+    commits.push({ job, commit: git.commit, branch: git.branch, message: git.message, state, reason,
       time: job.completed || job.time });
     if (git.reversal?.commit) commits.push({ job, ...git.reversal, state: 'Local branch',
       reason: 'Restores the original snapshot', time: git.reversal.time || job.decided || job.time });

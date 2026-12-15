@@ -51,6 +51,7 @@ function fixture(t, mode = 'edit') {
 }
 const read = { read: [{ path: 'sum.cjs', line: 1 }] };
 const result = { answer: 'Fixed', report: 'Added the values', next: 'Review the change.' };
+const change = { title: 'Fix addition in the calculator', why: 'The total now includes both numbers.' };
 const edit = {
   edits: [
     { path: 'sum.cjs', find: 'a-b', replace: 'a+b' },
@@ -568,7 +569,7 @@ test('management approval publishes and fast-forwards the clean checkout exactly
 test('a verification-only revision publishes the approved tree without rejected history', async (t) => {
   const { office, git, start, replies, remote, state } = publishing(t);
   const base = remote();
-  replies.push(read, edit, { result }, { answer: 'Review' });
+  replies.push(read, { ...edit, result: { ...result, change } }, { result }, { answer: 'Review' });
   const first = start();
   await settle();
   office.decide(first.id, false, 'No push was performed. Check the evidence.');
@@ -583,6 +584,8 @@ test('a verification-only revision publishes the approved tree without rejected 
   assert.equal(git('rev-parse', 'HEAD^{tree}'), git('rev-parse', first.git.commit + '^{tree}'));
   assert.equal(git('rev-parse', 'HEAD^'), base);
   assert.equal(remote(), final.git.commit);
+  assert.equal(git('log', '-1', '--format=%s', final.git.commit), change.title);
+  assert.equal(final.git.message.title, change.title);
 });
 
 test('another verification of a consolidated draft preserves its tested commit and tree', async (t) => {
@@ -770,6 +773,8 @@ test('a manager reverses an unsafe change on a separate branch and rework uses t
   assert.equal(job.status, 'revision', job.reviewError);
   const { commit, branch } = job.git.reversal;
   assert.equal(git('rev-parse', branch), commit);
+  assert.ok(git('log', '-1', '--format=%s', commit).startsWith('Undo ' + job.git.commit.slice(0, 10)));
+  assert.doesNotMatch(git('log', '-1', '--format=%B', commit), /checked whitespace/);
   assert.equal(git('rev-parse', commit + '^'), job.git.commit);
   assert.equal(git('rev-parse', commit + '^{tree}'), git('rev-parse', 'HEAD^{tree}'));
   assert.equal(git('rev-parse', job.git.branch), job.git.commit);
@@ -784,11 +789,15 @@ test('a project employee commits on an isolated branch without touching local ed
   git('add', 'sum.cjs');
   writeFileSync(join(path, 'sum.cjs'), 'UNSTAGED');
   const before = git('status', '--porcelain');
-  replies.push(read, edit);
+  replies.push(read, { ...edit, result: { ...result, change } });
   const job = start();
   await settle();
   assert.equal(job.status, 'delivered', job.error);
-  assert.equal(git('log', '-1', '--format=%B', job.git.branch), 'Apply proposed project changes');
+  const message = git('log', '-1', '--format=%B', job.git.branch);
+  assert.equal(message, change.title + '\n\n' + change.why +
+    '\nChanged 2 files (info.json, sum.cjs).\nGit checked whitespace. Syntax checks passed for 2 files.');
+  assert.equal(message, job.git.message.title + '\n\n' + job.git.message.body);
+  assert.doesNotMatch(message, /Added the values|Fix sum|Theo|Mara/);
   assert.ok(!job.git.branch.includes(job.id));
   assert.match(calls[1].prompt, /a-b/);
   assert.doesNotMatch(calls[1].prompt, /STAGED|PRIVATE_TOKEN/);
@@ -800,6 +809,20 @@ test('a project employee commits on an isolated branch without touching local ed
   assert.equal(git('show', job.git.branch + ':sum.cjs'), 'module.exports = (a,b)=>a+b;');
   assert.match(office.projects.diff(job.id), /a\+b/);
   assert.equal(job.git.checked.length, 2);
+});
+
+test('unsafe public copy falls back to the actual files without including private context', async (t) => {
+  const { git, replies, start } = fixture(t);
+  for (const why of ['Requested by Mara Reyes.', 'Contact owner@example.com', 'Done\nSigned-off-by: owner', 'Tests passed.']) {
+    replies.push(read, { ...edit, result: { ...result, change: { ...change, why } } });
+    const job = start();
+    await settle();
+    assert.equal(job.status, 'delivered', job.error);
+    const message = git('log', '-1', '--format=%B', job.git.branch);
+    assert.match(message, /^Update info.json and sum.cjs\n\nChanged 2 files/);
+    assert.ok(!message.includes(why));
+    assert.ok(!message.includes(job.id));
+  }
 });
 
 test('read permission permits inspection but denies edits and cross-project delegation', async (t) => {

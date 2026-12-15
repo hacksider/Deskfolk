@@ -1046,11 +1046,12 @@ function commitList() {
   if (!rows.length) return '<p class="sub">No Deskfolk commits recorded here yet. Read-only tasks and reports produce no Git changes.</p>';
   return `<h3>Deskfolk commits · ${rows.length}</h3>
     <p class="sub">Each code change starts on a local task branch. Select a commit to review the ticket and its publication settings. To see all local branches in Git, run <code>git log --all --oneline --decorate</code>.</p>
-    ${rows.map(({ job, commit, branch, state, reason, time }) => `
+    ${rows.map(({ job, commit, branch, message, state, reason, time }) => `
       <button class="report-card work-row" data-action="statusJob" data-id="${job.id}">
         ${icon('git-commit-horizontal')}<span><b>${esc(commit.slice(0, 10))} · ${esc(state)}</b>
         <small>${esc(scopeName(job.projectId))} · ${esc(label(job.agent))} · ${stamp(time)}</small>
-        <strong>${esc(statusTitle(job))}</strong>
+        <strong>${esc(message?.title || statusTitle(job))}</strong>
+        ${message?.body ? '<small>' + esc(message.body).replaceAll('\n', '<br>') + '</small>' : ''}
         <code>${esc(branch)}</code><small>${esc(reason)}</small></span>${icon('chevron-right')}
       </button>`).join('')}`;
 }
@@ -1421,7 +1422,9 @@ function gitStatus(j) {
     ${project?.syncMain && j.localOnly && j.status === 'accepted' && !g?.reversal && !g?.pushed && (g?.commit || (j.previous && getJob(j.previous)?.git?.commit)) && j.permission === 'edit' && ['auto', 'edit'].includes(project.grants[j.agent]) ? button('publishApproved', 'Publish approved snapshot to main', 'git-branch', j.id, 'outline') : ''}
     ${
       g?.commit
-        ? `<p>Local commit <b>${esc(g.commit.slice(0, 10))}</b></p><code>${esc(g.branch)}</code><pre>${esc(g.stats)}</pre>
+        ? `<p>Local commit <b>${esc(g.commit.slice(0, 10))}</b></p>
+      ${g.message ? '<strong>' + esc(g.message.title) + '</strong><p>' + esc(g.message.body).replaceAll('\n', '<br>') + '</p>' : ''}
+      <code>${esc(g.branch)}</code><pre>${esc(g.stats)}</pre>
       <small>Git whitespace checks passed. ${g.checked.length} JS or JSON files validated. Deskfolk did not run project tests.</small>
       ${g.localError ? '<p class="alert">Local sync pending · ' + esc(g.localError) + '</p>' : g.localSynced && !g.pushed ? '<p>Synced to local main · No push</p>' : ''}
       ${g.consolidated ? '<p>Includes the full revision from ' + esc(g.reviewedSnapshot.slice(0, 10)) + '.</p>' : ''}
