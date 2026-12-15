@@ -753,6 +753,7 @@ export class Projects {
       guard();
       const matches = eligible.filter((path) => path.toLowerCase().includes(filter));
       git.progress = p.name + ' · Step ' + turn + ' of 8 · ' + watch.size + ' files read';
+      git.progressAt = Date.now();
       this.office.save();
       const response = await this.office.ask(
         [

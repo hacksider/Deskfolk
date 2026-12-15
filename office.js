@@ -594,6 +594,7 @@ export class Office {
       const p = this.person(worker(job));
       if (this.busy(p)) continue;
       job.status = 'working';
+      job.startedAt = Date.now();
       runs.push([job, p]);
     }
     this.save();

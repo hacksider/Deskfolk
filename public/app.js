@@ -2,7 +2,7 @@ import { interactions } from '/interactions.js';
 import { contributions, tips, sharedTip } from '/learning.js';
 import { rooms, plans, planFor, lookFor, prints, pets, walkers } from './floors.js';
 import { responsibility } from './positions.js';
-import { periods, productivity, projectProgress, scopedTasks, workload } from './productivity.js';
+import { activeWorker, activityTime, periods, productivity, projectProgress, scopedTasks, workload } from './productivity.js';
 import { marked } from '/marked.js';
 import purify from '/purify.js';
 import { avatar, drawRoom } from './art.js';
@@ -93,11 +93,7 @@ const person = (id) => state.people.find((p) => p.id === id);
 const chief = () => live().find((p) => p.kind === 'vp');
 const current = () => person(selected);
 const getJob = (id) => state.jobs.find((j) => j.id === id);
-const working = (p) =>
-  state.jobs.find(
-    (j) =>
-      j.reviewing === p.id || ((j.consult?.agent || j.agent) === p.id && j.status === 'working'),
-  );
+const working = (p) => state.jobs.find((j) => activeWorker(j) === p.id);
 const resultNames = {
   blocked: 'Blocked',
   queued: 'Queued',
@@ -473,6 +469,7 @@ function render() {
     if (count) item.insertAdjacentHTML('beforeend', '<span class="pill">' + count + '</span>');
   }
   const reportTab = $('nav [data-action="reports"]');
+  renderProjectLive();
   const waiting = questions();
   $('#questions').innerHTML = waiting.length
     ? `<button data-action="questions">${icon('message-circle')}<span><b>${waiting.length === 1 ? esc(label(waiting[0].issue.from)) + ' has a question' : waiting.length + ' questions for you'}</b> · ${esc(waiting[0].issue.message)}</span><i class="right">${icon('chevron-right')}</i></button>`
@@ -510,6 +507,7 @@ function render() {
     else if (drawer?.startsWith('job:')) jobDetails(drawer.slice(4));
     else if (drawer === 'team') teamList();
     else if (drawer === 'projects') projectsList();
+    else if (drawer === 'status') statusBoard();
     else if (drawer?.startsWith('memory:')) projectHistory(drawer.slice(7));
     else if (drawer === 'lessons') lessonBook();
     else if (drawer === 'reports') reports();
@@ -548,14 +546,17 @@ async function update(data) {
   if (disconnected) {
     disconnected = false;
     $('#toast').textContent = '';
+    if (state) refreshStatus();
   }
   if (next.status === 304) return;
   const fresh = await next.json();
   if (fresh.error) throw Error(fresh.error);
   if (state && fresh.revision < state.revision) return fresh.id;
+  const firstLoad = !state;
   const before = currentSafe();
   state = fresh;
   render();
+  if (firstLoad && location.hash === '#status') openProjectStatus();
   const last = current()?.messages.findLast((m) => m.result === before?.id);
   if (
     before &&
@@ -940,17 +941,186 @@ function addProjectRow(initial = '') {
   };
   if (rows.children.length > 1) select.focus();
 }
+let statusScope = 'all', statusView = 'overview', statusJobId;
+function openProjectStatus() {
+  if (!state) return;
+  statusScope = getProject(state.activeProjectId)?.id || 'all';
+  statusView = 'overview';
+  statusBoard();
+}
+window.addEventListener('hashchange', () => {
+  if (location.hash === '#status') openProjectStatus();
+});
+const scopeName = (id) => id === 'all' ? 'All projects' : id === 'general' ? 'General office'
+  : getProject(id)?.name || state.jobs.find((j) => j.projectId === id)?.projectName || 'Archived project';
+const scopeJobs = (id) => id === 'all' ? state.jobs : id === 'general'
+  ? state.jobs.filter((j) => !j.projectId) : projectJobs(id);
+const stamp = (t) => today(t) + ' · ' + time(t);
+function originalTask(job) {
+  const seen = new Set();
+  while (job.previous && !seen.has(job.id) && getJob(job.previous)) {
+    seen.add(job.id);
+    job = getJob(job.previous);
+  }
+  return job;
+}
+function statusTitle(job) {
+  return summary(originalTask(job));
+}
+function workMessage(data) {
+  if (disconnected) return 'Connection lost · Last known status';
+  if (data.running.length) {
+    const j = data.running[0];
+    return label(activeWorker(j)) + (j.reviewing ? ' reviewing' : j.consult ? ' advising' : ' working') +
+      (data.running.length > 1 ? ' and ' + (data.running.length - 1) + ' more' : '') + ' · ' + statusTitle(j);
+  }
+  if (data.stopped) return 'No active assignments · ' + label(data.blocked[0].agent) +
+    (data.blocked[0].reviewError ? ' · Review interrupted' : ' · ' + statusTitle(data.blocked[0]));
+  if (data.reviewing.length) return 'No active work · Awaiting management review';
+  if (data.waiting.length) return 'No active work · Check the queue and prerequisites';
+  if (data.accepted.length) return 'Last accepted · ' + label(data.accepted[0].agent) + ' · ' + statusTitle(data.accepted[0]);
+  return 'No active assignments';
+}
+function renderProjectLive() {
+  const id = getProject(state.activeProjectId)?.id || 'all';
+  const data = projectProgress(scopeJobs(id));
+  const other = id !== 'all' && state.jobs.some((j) => j.projectId !== id && j.type === 'task' &&
+    (['blocked', 'failed'].includes(j.status) || j.reviewError || j.git?.pushError));
+  const warn = disconnected || data.blocked.length || data.publishError || data.status === 'Stopped';
+  const content = `<button data-action="status" data-id="${esc(id)}" title="Open project status" class="live-strip ${warn ? 'warn' : data.running.length ? 'on' : ''}">
+    ${icon(disconnected ? 'wifi-off' : warn ? 'circle-pause' : data.running.length ? 'activity' : 'clipboard-list')}
+    <span><b>${esc(scopeName(id))} · ${disconnected ? 'Offline' : esc(data.status)}</b>
+      <small>${esc(workMessage(data))}</small></span>
+    <span class="strip-counts">${data.blocked.length} blocked · ${data.waiting.length} waiting · ${data.accepted.length} accepted</span>
+    ${icon('chevron-right')}</button>${other ? button('status', 'Other projects need attention', 'circle-alert', 'all', 'link') : ''}`;
+  const host = $('#projectLive');
+  if (host.innerHTML !== content) host.innerHTML = content;
+}
+function refreshStatus() {
+  renderProjectLive();
+  if (dialog.open && drawer === 'status') statusBoard();
+}
+function commitNote(j) {
+  const g = j.git;
+  if (!g?.commit) return '';
+  const target = g.reversal ? 'Reversed' : g.synced ? 'Published to main and synced' :
+    g.mainPushed ? 'Published to main' : g.pushed ? 'Published to branch' :
+    j.status === 'accepted' ? 'Local commit' : 'Local draft';
+  return '<small class="commit-line">' + icon('git-commit-horizontal') + esc(g.commit.slice(0, 10)) + ' · ' + target + '</small>';
+}
+function statusRow(j) {
+  const actor = activeWorker(j);
+  const owner = person(actor || j.agent);
+  const issue = j.reviewError || j.error || openIssues(j).find((i) => i.blocking)?.message;
+  const inputs = (j.depends || []).map(getJob).filter((t) => t && t.status !== 'accepted');
+  const evidence = j.status === 'accepted' ? j.report || j.result : '';
+  const info = j.status === 'waiting' ? inputs.map((t) => label(t.agent) + ' · ' + statusTitle(t)).join(' / ')
+    : j.status === 'working' ? j.git?.progress : j.status === 'delivered' ? j.report : '';
+  const draft = j.previous && getJob(j.previous);
+  return `<button class="report-card work-row" data-action="statusJob" data-id="${j.id}">
+    ${owner ? face(owner) : ''}<span><b>${esc(owner?.name)} · ${esc(phase(j))}</b>
+    <small>${statusScope === 'all' ? esc(scopeName(j.projectId || 'general')) + ' · ' : ''}${esc(owner?.role)}${actor && actor !== j.agent ? ' · For ' + esc(label(j.agent)) : ''} · ${stamp(activityTime(j))}</small>
+    <strong>${esc(statusTitle(j))}</strong>
+    ${j.goalReview ? '<small>Final review against your request</small>' : ''}
+    ${j.requestFor ? '<small>Supporting assignment</small>' : ''}
+    ${issue || j.git?.pushError ? '<span class="alert"><span class="work-evidence">' + esc(issue || j.git.pushError) + '</span></span>' : ''}
+    ${info ? '<span>' + (j.status === 'waiting' ? 'Waiting on ' : '') + esc(info) + '</span>' : ''}
+    ${evidence ? '<span class="work-evidence">' + esc(evidence) + '</span>' : ''}
+    ${commitNote(j) || (draft && j.status !== 'accepted' ? commitNote(draft) : '')}
+    </span>${icon('chevron-right')}</button>`;
+}
+function requestRow(r) {
+  return `<button class="request-row" data-action="statusView" data-id="request/${r.request.id}">
+    <span><small>${stamp(r.request.time)} · ${esc(scopeName(r.request.projectId || 'general'))}</small>
+    <b>${esc(summary(r.request))}</b></span>
+    <span class="${r.done && r.status === 'Accepted' ? 'ok' : ''}">${esc(r.status)}<small>${r.accepted}/${r.steps.length} accepted</small></span>
+    ${icon('chevron-right')}</button>`;
+}
+function statusBoard() {
+  const data = projectProgress(scopeJobs(statusScope));
+  const { requests, accepted, blocked, waiting, reviewing, running, history } = data;
+  const scopes = new Set(['all', ...projects().map((p) => p.id),
+    ...taskJobs().map((j) => j.projectId || 'general')]);
+  const choice = requests.find((r) => 'request/' + r.request.id === statusView);
+  const metrics = [
+    ['running', 'Active', running], ['blocked', 'Blocked', blocked], ['waiting', 'Waiting', waiting],
+    ['reviewing', 'In review', reviewing], ['accepted', 'Accepted', accepted],
+  ];
+  const list = (rows) => rows.map(statusRow).join('') || '<p class="sub">No assignments in this view.</p>';
+  const links = [['overview', 'Overview'], ['requests', 'Your requests'], ['team', 'People'], ['history', 'History']];
+  const showMore = (key, title) => button('statusView', title, 'arrow-right', key, 'link');
+  let body;
+  if (choice) {
+    body = showMore('requests', 'All requests') + '<h3>' + esc(choice.request.brief) + '</h3>' +
+      '<p class="sub">' + esc(choice.status) + ' · ' + choice.accepted + ' of ' + choice.steps.length + ' steps accepted</p>' +
+      (choice.report ? button('completion', 'Open completion report', 'clipboard-check', choice.report.id, 'outline') : '') +
+      list(choice.steps);
+  } else if (statusView === 'requests') {
+    body = '<h3>Your requests</h3><p class="sub">Each plan counts once. All steps must pass review before the request is accepted.</p>' +
+      (requests.map(requestRow).join('') || '<small>No requests yet.</small>');
+  } else if (statusView === 'team') {
+    body = '<h3>People on this work</h3>' + live().map((p) => {
+      const active = running.find((j) => activeWorker(j) === p.id);
+      const paused = blocked.filter((j) => j.agent === p.id).length;
+      const pending = waiting.filter((j) => j.agent === p.id).length;
+      const done = accepted.filter((j) => j.agent === p.id);
+      const status = active ? (active.reviewing ? 'Reviewing' : 'Working') + ' · ' + statusTitle(active)
+        : working(p) ? 'Busy elsewhere in the office' : 'No active assignment';
+      return `<button class="report-card" data-action="statusView" data-id="person/${p.id}">${face(p)}
+        <span><b>${esc(p.name)} · ${esc(p.role)}</b>${esc(status)}
+        <small>${paused} blocked · ${pending} waiting · ${done.length} accepted</small>
+        ${done.length ? '<span>Last accepted · ' + esc(statusTitle(done[0])) + '</span>' : ''}</span></button>`;
+    }).join('');
+  } else if (statusView.startsWith('person/')) {
+    const id = statusView.slice(7);
+    body = showMore('team', 'All people') + '<h3>' + esc(label(id)) + '</h3>' +
+      list([...new Set(metrics.flatMap(([, , rows]) => rows))].filter((j) => j.agent === id || activeWorker(j) === id));
+  } else if (statusView === 'history') {
+    body = '<h3>Cancelled work and earlier drafts</h3><p class="sub">These versions do not count as accepted deliveries.</p>' + list(history);
+  } else if (statusView === 'overview') {
+    body = (requests.length ? '<h3>Latest request</h3>' + requestRow(requests[0]) : '') +
+      (running.length ? '<h3>Working now</h3>' + list(running) : '') +
+      (data.publishError ? '<h3>Publishing needs attention</h3>' + statusRow(data.publishError) : '') +
+      (blocked.length ? '<h3>What’s holding up work</h3>' + list(blocked.slice(0, 2)) +
+        (blocked.length > 2 ? showMore('blocked', 'See all ' + blocked.length + ' blockers') : '') : '') +
+      (reviewing.length ? showMore('reviewing', 'See work awaiting review') : '') +
+      '<h3>Recently accepted</h3>' + list(accepted.slice(0, 3)) +
+      (accepted.length > 3 ? showMore('accepted', 'See all accepted work') : '');
+  } else {
+    const metric = metrics.find(([key]) => key === statusView);
+    body = '<h3>' + metric[1] + '</h3>' + list(metric[2]);
+  }
+  show('Project status', `<section class="status-board">
+    <select id="statusScope" aria-label="Show project">${[...scopes].map((id) =>
+      `<option value="${esc(id)}" ${statusScope === id ? 'selected' : ''}>${esc(scopeName(id))}</option>`).join('')}</select>
+    <div class="work-state ${data.blocked.length || disconnected ? 'warn' : ''}">
+    <b>${disconnected ? 'Offline' : esc(data.status)}</b><span>${data.stopped && !disconnected ? 'No one is working on these assignments.' : esc(workMessage(data))}</span>
+    ${data.lastActivity ? '<small>Last activity · ' + stamp(data.lastActivity) + '</small>' : ''}
+    ${data.latestCommit ? '<span>Latest accepted commit</span>' + commitNote(data.latestCommit) : ''}</div>
+    <div class="work-counts">${metrics.map(([key, name, rows]) =>
+      `<button data-action="statusView" data-id="${key}" aria-pressed="${statusView === key}"><b>${rows.length}</b>${name}</button>`).join('')}</div>
+    <small>Active includes live reviews. Accepted counts reviewed tasks, including research and supporting work.</small>
+    <div class="work-tabs">${links.map(([key, name]) => button('statusView', name, '', key, statusView === key ? 'on' : '')).join('')}</div>
+    ${body}</section>`, 'status');
+  $('#statusScope').onchange = (event) => {
+    statusScope = event.target.value;
+    statusView = 'overview';
+    event.target.blur();
+    statusBoard();
+    dialog.scrollTop = 0;
+  };
+}
 function projectSummary(id) {
-  const { goal, focus, status, latestCommit, publishError, blocked, reviewing, working, waiting, accepted } =
+  const { goal, focus, status, latestCommit, publishError, blocked, reviewing, running, waiting, accepted } =
     projectProgress(projectJobs(id));
   const g = latestCommit?.git;
   const target = g?.mainPushed || g?.synced ? 'Published to origin/main'
     : g?.pushed ? 'Task branch published to origin' : 'Local branch';
   const issue = focus && openIssues(focus).find((entry) => entry.blocking);
   return `<div class="project-status"><p><b>${esc(status)}</b>${goal ? ' · ' + esc(summary(goal)) : ''}</p>
-    <small>${working.length} working · ${waiting.length} queued or waiting · ${reviewing.length} in review · ${blocked.length} need attention · ${accepted.length} accepted</small>
+    <small>${running.length} active · ${waiting.length} queued or waiting · ${reviewing.length} in review · ${blocked.length} need attention · ${accepted.length} accepted</small>
     ${focus ? `<p>${esc(phase(focus) || status)} · ${esc(summary(focus))}${issue ? '<br>' + esc(issue.message) : focus.error ? '<br>' + esc(focus.error) : ''}</p>${button('job', 'Open current work', 'arrow-right', focus.id, 'link')}` : ''}
-    ${g ? '<p>Latest commit <code>' + esc(g.commit.slice(0, 10)) + '</code> · ' + esc(target) + '</p>' : ''}
+    ${g ? '<p>Latest accepted commit <code>' + esc(g.commit.slice(0, 10)) + '</code> · ' + esc(target) + '</p>' : ''}
     ${publishError ? '<p class="alert">' + esc(publishError.git.pushError) + '</p>' : ''}
     </div>`;
 }
@@ -984,6 +1154,7 @@ function projectsList() {
           )
           .join('<br>') || 'None yet'
       }</p>
+      ${button('status', 'Project status', 'activity', p.id, 'outline')}
       ${projectSummary(p.id)}
       ${p.kind !== 'office' && p.automatic && accessFor(p, chief()?.id)
         ? (state.activeProjectId === p.id
@@ -1738,6 +1909,7 @@ function jobDetails(id) {
       : '';
   show(
     review ? 'Performance review' : j.type === 'chat' ? 'VP plan' : 'Task details',
+    (statusJobId === id ? button('statusBack', 'Back to project status', 'arrow-left', '', 'link') : '') +
     '<div class="line"><b>' +
       esc(p.name) +
       '</b><span class="pill">' +
@@ -1859,6 +2031,8 @@ if (!('closedBy' in dialog)) {
   });
 }
 dialog.addEventListener('close', () => {
+  statusJobId = undefined;
+  if (location.hash === '#status') window.history.replaceState(null, '', location.pathname + location.search);
   if ($('#response')) stopVoice();
 });
 function listen(target = draft, mic = $('#mic')) {
@@ -1927,6 +2101,23 @@ async function act(action, id) {
       break;
     case 'projects':
       projectsList();
+      break;
+    case 'status':
+      statusScope = id || 'all';
+      statusView = 'overview';
+      statusBoard();
+      break;
+    case 'statusView':
+      statusView = id;
+      statusBoard();
+      dialog.scrollTop = 0;
+      break;
+    case 'statusJob':
+      statusJobId = id;
+      jobDetails(id);
+      break;
+    case 'statusBack':
+      statusBoard();
       break;
     case 'clearActive':
     case 'makeActive':
@@ -2275,6 +2466,7 @@ async function poll() {
     if (!disconnected) {
       disconnected = true;
       $('#toast').textContent = e.message;
+      if (state) refreshStatus();
     }
   }
   setTimeout(poll, document.hidden ? 5000 : 1400);

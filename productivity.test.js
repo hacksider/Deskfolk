@@ -36,6 +36,57 @@ test('project progress distinguishes a hold, active work, final review and publi
   assert.equal(projectProgress([]).status, 'Ready');
 });
 
+test('an answered VP chat and reviewed steps cannot hide a stopped owner request', () => {
+  const plan = { id: 'p', type: 'chat', status: 'done', time: at(12), brief: 'Build it' };
+  const first = task('accepted', 12, { id: 'a', planId: 'p' });
+  const draft = task('revision', 12, { id: 'b', planId: 'p', git: { commit: 'draft' } });
+  const hold = task('blocked', 13, { id: 'c', previous: 'b', planId: 'p' });
+  const child = task('accepted', 12, { id: 'd', requestFor: 'a' });
+  const queue = task('waiting', 13, { id: 'e', planId: 'p', depends: ['c'] });
+  const jobs = [queue, child, hold, draft, first, plan];
+  const stopped = projectProgress(jobs);
+  assert.equal(stopped.status, 'Work stopped');
+  assert.equal(stopped.latestCommit, undefined);
+  assert.deepEqual(stopped.history, [draft]);
+  assert.equal(stopped.requests.length, 1);
+  assert.equal(stopped.requests[0].request, plan);
+  assert.equal(stopped.requests[0].accepted, 1);
+  assert.equal(stopped.requests[0].steps.length, 3);
+  assert.equal(stopped.requests[0].done, false);
+  hold.status = 'accepted';
+  queue.status = 'delivered';
+  assert.equal(projectProgress(jobs).requests[0].status, 'In review');
+  queue.status = 'accepted';
+  queue.completion = {};
+  const done = projectProgress(jobs);
+  assert.equal(done.requests[0].report, queue);
+  assert.equal(done.requests[0].done, true);
+  assert.equal(done.status, 'All work accepted');
+});
+
+test('live reviews, consultations, queued planning and interrupted reviews are distinct', () => {
+  const review = task('blocked', 12, { id: 'x', reviewing: 'vp', reviewStarted: at(14) });
+  const consultation = task('working', 12, { id: 'y', consult: { agent: 'c' } });
+  const planning = { type: 'chat', projectGoal: true, id: 'plan', status: 'queued' };
+  const progress = projectProgress([review, consultation, planning]);
+  assert.equal(progress.stopped, false);
+  assert.deepEqual(progress.running, [review, consultation]);
+  assert.equal(progress.lastActivity, at(14));
+  assert.deepEqual(progress.waiting, [planning]);
+  assert.equal(projectProgress([task('delivered', 12, { reviewError: 'Interrupted' })]).stopped, true);
+  assert.equal(projectProgress([task('cancelled')]).blocked.length, 0);
+});
+
+test('only accepted commits and their decision times count as recent deliveries', () => {
+  const original = task('revision', 6, { id: 'original', brief: 'Original' });
+  const approved = task('accepted', 7, { id: 'new', previous: original.id, decided: at(13), git: { commit: 'approved' } });
+  const later = task('accepted', 9, { id: 'later', decided: at(12), git: { commit: 'reverted', reversal: {} } });
+  const report = projectProgress([later, approved, original]);
+  assert.equal(report.latestCommit, approved);
+  assert.equal(report.accepted[0], approved);
+  assert.equal(report.requests[1].request, original);
+});
+
 test('delivery and decision dates are independent and each version counts once', () => {
   const jobs = [
     task('accepted', 1, { completed: at(2), decided: at(14) }),

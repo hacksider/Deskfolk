@@ -72,6 +72,7 @@ export function dispatchReviews(office) {
       }
       if (office.busy(peer)) continue;
       job.reviewing = peer.id;
+      job.reviewStarted = Date.now();
       queueMicrotask(() => answerReview(office, job, lead, peer));
       continue;
     }
@@ -80,6 +81,7 @@ export function dispatchReviews(office) {
       job.reviewLead = lead.id;
     }
     job.reviewing = lead.id;
+    job.reviewStarted = Date.now();
     queueMicrotask(() => review(office, job, lead, blocker, followUp));
   }
 }

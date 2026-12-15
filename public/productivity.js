@@ -16,29 +16,77 @@ export function scopedTasks(state, scope = 'office', vpId) {
   });
 }
 
+export function activeWorker(job) {
+  return job.reviewing || (job.status === 'working' ? job.consult?.agent || job.agent : undefined);
+}
+
+export function activityTime(job) {
+  return Math.max(job.time || 0, job.startedAt || 0, job.reviewStarted || 0, job.git?.progressAt || 0,
+    job.completed || 0, job.decided || 0, job.thread?.at(-1)?.time || 0,
+    job.issues?.at(-1)?.resolved || job.issues?.at(-1)?.time || 0, job.git?.pushed || 0);
+}
+
+// A completed planning chat is not a completed assignment. Group its current steps,
+// following revisions back to the owner's original wording.
+function ownerRequests(jobs, current) {
+  const index = new Map(jobs.map((j) => [j.id, j]));
+  const groups = new Map();
+  for (const step of current) {
+    if (step.requestFor) continue;
+    let original = step;
+    const seen = new Set();
+    while (original.previous && index.has(original.previous) && !seen.has(original.id)) {
+      seen.add(original.id);
+      original = index.get(original.previous);
+    }
+    const plan = step.planId || original.planId;
+    const request = (plan && index.get(plan)) || original;
+    if (!groups.has(request)) groups.set(request, []);
+    groups.get(request).push(step);
+  }
+  return [...groups].map(([request, steps]) => {
+    const accepted = steps.filter((j) => j.status === 'accepted').length;
+    const stopped = steps.some((j) => j.status === 'cancelled');
+    const done = accepted === steps.length;
+    const status = steps.some((j) => j.reviewError || j.git?.pushError) ? 'Needs attention'
+      : stopped ? 'Stopped' : done ? 'Accepted'
+      : steps.some((j) => activeWorker(j)) ? 'In progress'
+      : steps.some((j) => ['failed', 'blocked'].includes(j.status)) ? 'Blocked'
+      : steps.some((j) => j.status === 'delivered') ? 'In review'
+      : steps.some((j) => j.status === 'queued') ? 'Queued' : 'Waiting';
+    return { request, steps, accepted, done, status, report: steps.find((j) => j.completion) };
+  }).sort((a, b) => b.request.time - a.request.time);
+}
+
 export function projectProgress(jobs) {
-  const goal = jobs.find((job) => job.projectGoal && job.status !== 'retried');
-  const current = jobs.filter((job) => job.type === 'task' &&
-    !['revision', 'retried'].includes(job.status));
-  const blocked = current.filter((job) =>
-    ['blocked', 'failed', 'cancelled'].includes(job.status) || job.reviewError);
-  const reviewing = current.filter((job) => job.status === 'delivered' && !job.reviewError);
-  const working = current.filter((job) => job.status === 'working');
-  const waiting = current.filter((job) => ['waiting', 'queued'].includes(job.status));
-  const accepted = current.filter((job) => job.status === 'accepted');
-  const latestCommit = jobs.find((job) => job.git?.commit && !job.git.reversal);
+  const tasks = jobs.filter((j) => j.type === 'task');
+  const current = tasks.filter((j) => !['revision', 'retried'].includes(j.status));
+  const plans = jobs.filter((j) => j.type === 'chat' && j.projectGoal &&
+    ['working', 'queued', 'failed'].includes(j.status) && !current.some((t) => t.planId === j.id));
+  const requests = ownerRequests(jobs, [...current, ...plans]);
+  const goal = requests[0]?.request || jobs.find((j) => j.projectGoal && j.status !== 'retried');
+  const history = tasks.filter((j) => ['cancelled', 'revision', 'retried'].includes(j.status));
+  const work = [...current.filter((j) => j.status !== 'cancelled'), ...plans];
+  const blocked = work.filter((j) => ['blocked', 'failed'].includes(j.status) || j.reviewError);
+  const reviewing = work.filter((j) => j.status === 'delivered' && !j.reviewError);
+  const working = work.filter((j) => j.status === 'working');
+  const running = work.filter(activeWorker);
+  const waiting = work.filter((j) => ['waiting', 'queued'].includes(j.status));
+  const accepted = work.filter((j) => j.status === 'accepted')
+    .sort((a, b) => (b.decided || b.time) - (a.decided || a.time));
+  const latestCommit = accepted.find((j) => j.git?.commit && !j.git.reversal);
   const publishError = accepted.find((job) => job.git?.pushError);
-  const focus = goal?.status === 'failed' ? goal
-    : blocked[0] || working[0] || reviewing[0] || waiting[0] || publishError || accepted[0] || goal;
-  const status = goal?.status === 'failed' || blocked.length ? 'Needs attention'
-    : goal?.status === 'working' || goal?.status === 'queued' ? 'Planning'
-    : working.length ? 'In progress'
-    : reviewing.length ? 'In review'
-    : waiting.length ? 'Waiting'
+  const focus = blocked[0] || running[0] || reviewing[0] || waiting[0] || publishError || accepted[0] || goal;
+  const stopped = !running.length && !!blocked.length;
+  const status = stopped ? 'Work stopped' : blocked.length ? 'Needs attention'
+    : working.length ? 'In progress' : running.length || reviewing.length ? 'In review'
+    : waiting.length ? 'Waiting to start'
     : publishError ? 'Publishing needs attention'
-    : accepted.length ? 'Work accepted'
+    : requests.some((r) => !r.done) ? 'Stopped'
+    : accepted.length ? 'All work accepted'
     : 'Ready';
-  return { goal, focus, status, latestCommit, publishError, blocked, reviewing, working, waiting, accepted };
+  return { goal, focus, status, latestCommit, publishError, blocked, reviewing, working, waiting,
+    accepted, running, history, requests, stopped, lastActivity: work.reduce((t, j) => Math.max(t, activityTime(j)), 0) };
 }
 
 // Count each open assignment once, with whoever currently has the next step.
