@@ -2,7 +2,7 @@
 
 **You’re the CEO. Your first customer is at the door.** There’s one bike left in the shop and two people just booked it. Click Mara’s desk, grab the mic, and give your VP her first assignment.
 
-[Start on Windows](#start-on-windows) · [Meet your team](#your-first-day-as-ceo) · [See the numbers](#your-friday-briefing) · [How learning works](#how-the-team-learns) · [Git publishing](#where-did-the-commits-go) · [Field guide](docs/guide.md)
+[Start on Windows](#start-on-windows) · [Meet your team](#your-first-day-as-ceo) · [See the Board](#the-project-board) · [See the numbers](#your-friday-briefing) · [How learning works](#how-the-team-learns) · [Find commits](#where-did-the-commits-go) · [Field guide](docs/guide.md)
 
 ![Deskfolk’s CEO view with a six-person pixel office, team cards, and Mara reporting a double-booking fix in chat](docs/images/ceo-desk.png)
 
@@ -33,7 +33,18 @@ Click anyone’s desk to chat or open **Interactions** to follow the handoffs. M
 
 Open a blocked task in **Reports** and choose **Resolve & decide** to give direction yourself. Answer any review question first. For a Git implementation task, select **Keep this task’s commits local** to resume with automatic publishing disabled for that task. Closed holds stay in the discussion for context and drop out of open counts. Work resumes after the last hold clears and its inputs pass review.
 
-### What’s happening right now?
+## The project Board
+
+**One bike. Seven tickets. One question for the CEO.** 🚲
+
+![The Bike Club Board shows Sam and Ava working at the same time, Iris waiting for Sam’s change, Mara reviewing Theo’s work, and a question assigned to you](docs/images/board.png)
+
+| At a glance | What’s happening at Bike Club |
+| --- | --- |
+| 🔵 In progress | Sam is fixing checkout while Ava designs the waitlist. Mara is reviewing the refund rules. That’s three people active and two tickets in progress. |
+| ⏳ To do | Iris needs Sam’s change to test the fix in two browsers. Her card shows the exact ticket and who has it. |
+| 🟣 Assigned to you | Jules needs a hold time. Choose **Answer & resume** and reply “Give the next rider 15 minutes.” The rest of the team keeps working. |
+| 🟢 Done | Open Iris’s original bug report to see how she reproduced the double booking. The fix has its own ticket. |
 
 Click the status bar above the office floor or open **Projects → Project status**. The **Board** follows each ticket from **To do** through **In progress**, **Needs help**, **In review** and **Done**. The assignment moves automatically. Select an employee to see their tickets or open a card to see its evidence, handoffs and dependencies. Ticket IDs follow the original assignment through revisions.
 
@@ -41,11 +52,14 @@ Click the status bar above the office floor or open **Projects → Project statu
 
 Switch between one project and **All projects**. **Work stopped** means there are blockers or failures and nobody is executing or reviewing a project assignment. Waiting tasks show their prerequisites. A disconnected server shows the last known state.
 
-At **21 open tickets**, an employee asks for help and shares eligible work with teammates in the same role. If a new assignment puts them over 20 again and the team lacks capacity, they can hire one AI specialist through the VP with **VP can hire** enabled. Refreshes, retries and restarts do not count as new assignments. Only unstarted work moves. Ticket IDs, approvals, prerequisites, responsibility and project restrictions stay in place. Private solo assignments stay with their original employee.
+### Follow the work
 
 * **Your requests** groups work under the original instruction. Open a request to see each current step and its completion report when available.
 * **People** shows current assignments, roles and accepted work by employee. Active work includes consultations and manager reviews. The counts can overlap during review.
+* **Commits** shows the branch, author, review status and where each change landed. Read-only reports don’t create empty commits.
 * **Accepted** lists reviewed outcomes with dates and Git publication details when available. **History** keeps earlier revisions and cancellations separate. Acceptance alone does not confirm a deployment.
+
+### Take the finished app for a spin
 
 When all steps pass review, your AVP or VP sends a completion report. Find it under **Reports → Completion reports**. For connected Git projects, check the task for the commit and whether it reached the remote and your local folder.
 
@@ -82,6 +96,12 @@ Each revision counts as a delivery. Ask what changed before treating a high coun
 </tr>
 </table>
 
+### What happens at 21 tickets?
+
+When an employee has **more than 20 open tickets**, Deskfolk alerts the VP and shares unstarted work with available teammates in the same role. If another assignment puts the employee over 20 again and the team lacks capacity, they can hire one AI specialist through the VP with **VP can hire** enabled.
+
+Refreshes, retries and restarts don’t count as new assignments. Tasks keep their ticket IDs, approvals, prerequisites and project restrictions. The original lead stays accountable. Solo assignments stay with their original employee.
+
 ## Take the elevator
 
 ![Garden floor with six sample employees, hot-air balloon artwork and Miso the office cat](docs/images/office.png)
@@ -111,6 +131,10 @@ Suppose the tester finds that two customers can book the last bike. What changes
 Deskfolk matches relevant words in saved records. It respects project access and keeps independent work personal. You can pause personal experience or turn off lesson sharing on the source task. Saving and matching records happens locally. Including them in a future work request can use tokens. The underlying model weights stay unchanged.
 
 ## Where did the commits go?
+
+Open **Projects → Project status → Commits**. In this example, Iris’s regression test is on local `main`. Theo’s draft is still on its own branch awaiting review. Select either row to open the ticket and inspect the change.
+
+<a href="docs/images/commits.png"><img src="docs/images/commits.png" width="600" alt="Two sample Bike Club commits, one on a local branch awaiting acceptance and the other synced to local main without a push"></a>
 
 Connect a trusted local repository under **Projects**. Choose **Make active for VP chat** so Mara can answer “What’s still blocked?” from the right checkout and task list, even after a restart. Name another project or choose **Chat · No project** for a one-off message. Deskfolk automatically grants access for assigned work within your exceptions. Reading code, writing requirements or reviewing a task may produce a report without a commit.
 
