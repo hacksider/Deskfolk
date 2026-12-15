@@ -206,6 +206,11 @@ export class TaskBoard {
     issue.resolvedBy = by;
     this.event(job, by, question ? issue.from : job.agent, decision, 'Decision');
     if (issue.blocking) {
+      if (job.recovery?.pending && issue.kind === 'safety') {
+        job.recovery.pending = false;
+        job.recovery.finished = Date.now();
+        job.recoveryUsed = true;
+      }
       delete job.reviewError;
       // A review question returns to its original review, including a still-open risk.
       job.status = issue.reviewStatus ||
@@ -345,7 +350,7 @@ export class TaskBoard {
       !job.solo && !job.consult && job.thread.filter((e) => e.kind === 'Question').length < 2;
     return [
       'This is tracked work. Return answer (the actual work or useful progress), report (one or two concrete first-person sentences on what you accomplished or found), next (specific next step), issue and consult. Use null for unused fields. Speak naturally in your own voice. No invented interactions. Never include private chat or evaluation details in shared content.',
-      'If you need a decision only the owner can make, ask them directly in ownerQuestion. Ask one specific question, with a recommended option when useful. This pauses work. Return no edits, delegation, consultation or issue in that turn. Otherwise use null. Never request secrets. Check answered questions and decisions before asking. A consultant, including the VP, may ask the owner before replying and must relay the resulting guidance to the requester.',
+      'Make routine decisions, document assumptions and finish every safe requirement. Use colleagues and managers before asking the owner. Only for an essential fact nobody else can supply, use ownerQuestion to assign the next action to the owner. Explain what is missing, why it matters, and give a recommended answer. This pauses work. Return no edits, delegation, consultation or issue in that turn. Otherwise use null. Never request secrets. Check answered questions and decisions before asking. A consultant, including the VP, must relay the resulting guidance to the requester.',
       'On final delivery or a completed consultation reply, reflect on what the exchange, approved inputs, feedback or a resolved problem taught you. In reflection, give yourself a concrete adjustment for next time. In lesson, suggest a distinct transferable technique for teammates to review. At most 200 characters each. Omit names, code, private details, task text, credentials and project identifiers. Return null for each without real evidence or while waiting for help. Never quote private memory in team outputs.',
       'Managers own all risk decisions and sign-offs. Never ask the owner for risk approval. Report concrete risks in issue {topic,message,blocking}. Use a stable topic slug. Describe impact, evidence, uncertainties and safeguards. Set blocking true if management must decide before work can continue safely. Otherwise finish useful work and flag the risk for delivery review. Leave issue null for previously reported problems unless escalating or adding new evidence. Reserve ownerQuestion for essential missing facts only.',
       job.consult

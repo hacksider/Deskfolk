@@ -63,6 +63,48 @@ test('unsafe work stays on hold and an owner question is never answered by manag
   assert.equal(question.status, 'blocked');
 });
 
+test('VP recovery can recruit a missing specialist, preserve the ticket and review the resumed work', async () => {
+  const state = newOffice();
+  const [,staff] = state.people;
+  let workers = 0, reviews = 0;
+  const office = new Office(state, () => {}, async (prompt,mode) => {
+    if (mode === 'decision') {
+      reviews++;
+      if (reviews === 1) return {accept:false,answer:'Unclear fixture.'};
+      if (reviews === 2) return {clarification:{id:'new',question:'Identify a safe fixture.',
+        hire:{name:'Jules',role:'Fixture specialist',trait:'Careful',method:'Use fake fixtures only.'}}};
+      return {accept:true,answer:'Use sample 22 and check totals.'};
+    }
+    if (mode === false) return {answer:'Sample 22 is isolated.'};
+    if (mode === 'task' && ++workers===1) return {answer:'Unclear',issue:{blocking:true,message:'No fixture'}};
+    return {answer:'Finished'};
+  },{managed:true});
+  const project=office.projects.createOfficeProject('Fixture study');
+  const job=office.start(staff.id,'task','Compare',null,'You',null,{projectId:project.id});
+  await settle();
+  assert.equal(job.status,'accepted',job.reviewError);
+  assert.equal(job.agent,staff.id);
+  assert.equal(job.recovery.hire,state.people.find((p)=>p.name==='Jules').id);
+  assert.ok(job.thread.some((e)=>e.kind==='Review reply' && e.message.includes('Sample 22')));
+  assert.equal(workers,2);
+  assert.equal(reviews,4);
+});
+
+test('a disconnected project cannot trigger VP recovery or break the scheduler', async () => {
+  const state = newOffice();
+  const [, staff] = state.people;
+  const office = new Office(state, () => {}, async () => assert.fail('No review expected'));
+  const project = office.projects.createOfficeProject('Archived');
+  const job = office.start(staff.id, 'task', 'Example', null, 'You', null,
+    { projectId: project.id, defer: true });
+  office.board.flag(job, staff.id, 'Environment missing', true, 'safety');
+  office.projects.disconnect(project.id);
+  office.managed = true;
+  office.schedule();
+  assert.equal(job.status, 'blocked');
+  assert.equal(job.recovery, undefined);
+});
+
 test('a team manager records a signed risk disposition before releasing dependent work', async () => {
   const state = newOffice();
   const [, analyst] = state.people;

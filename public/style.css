@@ -1412,7 +1412,7 @@ dialog:has(.status-board) { width: min(760px, 94vw); }
 .work-counts [data-id=blocked] b { color: #ad471c; }
 .work-counts [data-id=accepted] b, .request-row .ok { color: #14704e; }
 .work-tabs {
-  grid-template-columns: 1fr 1.35fr 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1.35fr 1fr 1fr;
   background: #f5f5fa;
   padding: 4px;
   border-radius: 12px;
@@ -1441,6 +1441,129 @@ dialog:has(.status-board) { width: min(760px, 94vw); }
   -webkit-line-clamp: 4;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+dialog:has(.lanes) {
+  width: min(1580px, 97vw);
+  max-height: 96dvh;
+  padding: 20px;
+}
+dialog:has(.lanes) .heading { margin-bottom: 8px; }
+.status-board:has(.lanes) {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  align-items: center;
+}
+.status-board:has(.lanes) > select, .status-board:has(.lanes) .work-tabs { margin: 0; }
+.status-board:has(.lanes) .work-state {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+  padding: 10px 14px;
+}
+.board-tools {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.board-tools #ticketPerson { width: min(260px, 50%); margin: 0; }
+.board-tools small { margin-left: auto; }
+.lanes {
+  position: relative;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(224px, 1fr));
+  min-height: 300px;
+  max-height: max(350px, calc(96dvh - 295px));
+  gap: 10px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 6px;
+}
+.lane {
+  --lane: #6a7793;
+  padding: 0 9px 9px;
+  background: #f2f4f9;
+  border-radius: 14px;
+}
+.lane[data-stage=active] { --lane: #3877d7; }
+.lane[data-stage=help] { --lane: #d35a33; background: #fff4eb; }
+.lane[data-stage=review] { --lane: #8356c8; }
+.lane[data-stage=done] { --lane: #198257; background: #edf7f3; }
+.lane h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  background: inherit;
+  padding: 12px 4px;
+  font-size: 14px;
+}
+.lane h3::before {
+  content: '';
+  background: var(--lane);
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.lane h3 span {
+  margin-left: auto;
+  border-radius: 8px;
+  font-size: 12px;
+  background: white;
+  padding: 2px 7px;
+}
+.lane > small { display: block; text-align: center; padding: 24px 0; }
+.ticket {
+  border: 1px solid #dfe3ed;
+  box-shadow: var(--shadow);
+  background: white;
+  border-radius: 11px;
+  margin-bottom: 9px;
+}
+.ticket:hover { border-color: var(--lane); }
+.ticket.mine { border: 2px solid var(--violet); }
+.ticket .ticket-main {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  align-items: stretch;
+  font-size: 13px;
+  gap: 8px;
+  padding: 12px;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.ticket-key, .ticket-person { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.ticket-key { color: #505d78; font-size: 11px; justify-content: space-between; }
+.ticket-key span { color: var(--ink); text-align: right; }
+.ticket-person {
+  border-top: 1px solid var(--edge);
+  padding-top: 8px;
+}
+.ticket-person .avatar { width: 30px; height: 30px; border-radius: 8px; }
+.ticket small, .ticket-note { display: block; font-size: 11px; font-weight: 500; color: #535970; }
+.ticket-note, .ticket-main > b {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.ticket-note { font-size: 12px; }
+.ticket.mine .ticket-note { display: block; color: #422090; }
+.ticket button + button { margin: 0 10px 10px; font-size: 12px; }
+@media (max-width: 780px) {
+  .status-board:has(.lanes) { display: block; }
+  .status-board:has(.lanes) .work-state, .board-tools { margin: 10px auto; }
+  .board-tools > small { display: none; }
+  .board-tools button, .board-tools #ticketPerson { font-size: 12px; padding: 8px; }
+  .lanes { grid-template-columns: repeat(5, minmax(246px, 82%)); scroll-snap-type: x proximity; }
+  .lane { scroll-snap-align: start; }
+  .work-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 }
 @media (max-width: 980px) {
   .live-strip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 3px; }

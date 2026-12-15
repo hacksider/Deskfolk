@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { productivity, projectProgress, scopedTasks, briefing, workload } from './public/productivity.js';
+import { productivity, projectProgress, scopedTasks, briefing, workload, tickets } from './public/productivity.js';
 import { newOffice, Office } from './office.js';
 
 const at = (date) => new Date(2026, 11, date, 12).getTime();
@@ -85,6 +85,23 @@ test('only accepted commits and their decision times count as recent deliveries'
   assert.equal(report.latestCommit, approved);
   assert.equal(report.accepted[0], approved);
   assert.equal(report.requests[1].request, original);
+});
+
+test('tickets have one lane and follow the next assignee through an owner clarification', () => {
+  const question = { kind: 'question', message: 'Which country?', blocking: true };
+  const worker = task('blocked', 14, { id: 'w', issues: [question], consult: { agent: 'peer' } });
+  const jobs = [worker, task('accepted', 14, {id:'a'}), task('delivered',14,{id:'b',reviewing:'lead'}),
+    task('waiting',14,{id:'c',depends:['a','w']}), task('revision'), task('cancelled')];
+  const cards = tickets(jobs);
+  assert.equal(cards.length,4);
+  assert.equal(cards[0].assignee,'owner');
+  assert.equal(cards[0].stage,'help');
+  assert.deepEqual(cards.find((c) => c.stage==='todo').dependencies,['w']);
+  assert.equal(cards.find((c) => c.stage==='review').assignee,'lead');
+  question.resolved = Date.now();
+  worker.status = 'working';
+  assert.equal(tickets(jobs).find((c) => c.stage==='active').assignee,'peer');
+  assert.equal(worker.agent,'a');
 });
 
 test('delivery and decision dates are independent and each version counts once', () => {

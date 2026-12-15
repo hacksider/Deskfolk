@@ -1,4 +1,4 @@
-# Deskfolk 4.6.0
+# Deskfolk 4.7.0
 
 **You’re the CEO. Your first customer is at the door.** There’s one bike left in the shop and two people just booked it. Click Mara’s desk, grab the mic, and give your VP her first assignment.
 
@@ -35,7 +35,11 @@ Open a blocked task in **Reports** and choose **Resolve & decide** to give direc
 
 ### What’s happening right now?
 
-Click the status bar above the office floor or open **Projects → Project status**. Switch between one project and **All projects**. **Work stopped** means there are blockers or failures and nobody is executing or reviewing a project assignment. Waiting tasks show their prerequisites. A disconnected server shows the last known state.
+Click the status bar above the office floor or open **Projects → Project status**. The **Board** follows each ticket from **To do** through **In progress**, **Needs help**, **In review** and **Done**. The assignment moves automatically. Select an employee to see their tickets or open a card to see its evidence, handoffs and dependencies. Ticket IDs follow the original assignment through revisions.
+
+**Assigned to you** shows questions only you can answer. Select **Answer & resume** to return a ticket to the employee or reviewer. Managers decide ordinary issues. If the first decision leaves a project on hold, the VP gets a recovery review with access to eligible colleagues. When automatic hiring is enabled, the VP can recruit one missing specialist for that review. Independent work and access exceptions are respected. Repeated attempts are bounded to prevent unattended retry loops. Unresolved issues remain visible until there is a safe path forward.
+
+Switch between one project and **All projects**. **Work stopped** means there are blockers or failures and nobody is executing or reviewing a project assignment. Waiting tasks show their prerequisites. A disconnected server shows the last known state.
 
 * **Your requests** groups work under the original instruction. Open a request to see each current step and its completion report when available.
 * **People** shows current assignments, roles and accepted work by employee. Active work includes consultations and manager reviews. The counts can overlap during review.
@@ -129,7 +133,7 @@ Clone or download and extract the [source](https://github.com/hacksider/Deskfolk
 | --- | --- | --- |
 | Run this copy | **Start Deskfolk.bat** | Opens [your office](http://127.0.0.1:4376) from this folder. Needs Node.js 22.13+ with npm and downloads missing web assets on first use. |
 | Install for my Windows account | **Install Deskfolk.bat** | Installs into `%LOCALAPPDATA%\Programs\Deskfolk` and adds desktop and Start menu shortcuts. |
-| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-4.6.0.exe`. Copy just the EXE to the other PC and run it. |
+| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-4.7.0.exe`. Copy just the EXE to the other PC and run it. |
 
 **Already have an office?** Use the launcher in its original folder. A separate installation starts with a fresh office because records are keyed to the app location. Keep the console open while people work. Run one copy at a time. Close it after the team finishes before updating.
 

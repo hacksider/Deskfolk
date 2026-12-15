@@ -11,9 +11,20 @@
       "additionalProperties": false,
       "properties": {
         "id": { "type": ["string", "null"] },
-        "question": { "type": "string" }
+        "question": { "type": "string" },
+        "hire": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "role": { "type": "string" },
+            "trait": { "type": "string" },
+            "method": { "type": "string" }
+          },
+          "required": ["name", "role", "trait", "method"]
+        }
       },
-      "required": ["id", "question"]
+      "required": ["id", "question", "hire"]
     }
   },
   "required": ["answer", "accept", "reverse", "shareLessons", "clarification"]

@@ -554,6 +554,7 @@ export class Office {
           job.git = { name: this.projects.get(job.projectId).name, base: options.snapshot };
       }
       if (job.previous) job.rework = (this.board.task(job.previous).rework || 0) + 1;
+      if (job.previous && this.board.task(job.previous).recoveryUsed) job.recoveryUsed = true;
       if (options.seating) job.seating = true;
       this.board.init(job, { ...options, depends: this.board.validate(options.depends) });
       for (const id of job.depends) {
@@ -870,7 +871,7 @@ export class Office {
       if (job.type === 'chat' && p.kind === 'vp')
         job.productivity = requestedChart(job.brief, p.name);
       const goal = job.projectGoal || this.state.jobs.some((plan) => plan.id === job.planId && plan.projectGoal);
-      if (goal && !job.git?.commit && (job.transientRetries || 0) < 2 &&
+      if ((goal || (job.type === 'task' && job.projectId)) && !job.git?.commit && (job.transientRetries || 0) < 2 &&
           /^(Timed out\.|Codex returned no result\.|The employee returned an incomplete response\.|Empty response\.)/.test(e.message)) {
         job.transientRetries = (job.transientRetries || 0) + 1;
         job.status = 'queued';

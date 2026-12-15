@@ -20,6 +20,29 @@ export function activeWorker(job) {
   return job.reviewing || (job.status === 'working' ? job.consult?.agent || job.agent : undefined);
 }
 
+// The person who owes the next action can change without transferring authorship.
+export function tickets(jobs) {
+  const index = new Map(jobs.map((j) => [j.id, j]));
+  const { working, waiting, blocked, reviewing, accepted } = projectProgress(jobs);
+  const cards = [];
+  for (const job of new Set([...blocked, ...working, ...reviewing, ...waiting, ...accepted])) {
+    const question = job.issues?.findIndex((i) => i.kind === 'question' && !i.resolved) ?? -1;
+    const owner = question >= 0;
+    const stage = owner || job.reviewError || ['failed', 'blocked'].includes(job.status) ? 'help'
+      : job.reviewing || job.status === 'delivered' ? 'review'
+      : job.status === 'accepted' ? 'done' : job.status === 'working' ? 'active' : 'todo';
+    const assignee = owner ? 'owner' : activeWorker(job) || job.reviewHelp?.to ||
+      (job.recovery?.pending && job.recovery.lead) ||
+      (stage === 'review' && (job.reviewLead || job.accountable || job.manager)) ||
+      (job.status !== 'accepted' && job.consult?.agent) || job.agent;
+    const dependencies = (job.depends || []).filter((id) => index.get(id)?.status !== 'accepted');
+    cards.push({ job, stage, question, assignee, dependencies });
+  }
+  return cards.sort((a, b) => Number(b.assignee === 'owner') - Number(a.assignee === 'owner') ||
+    Number(a.dependencies.length > 0) - Number(b.dependencies.length > 0) ||
+    activityTime(b.job) - activityTime(a.job));
+}
+
 export function activityTime(job) {
   return Math.max(job.time || 0, job.startedAt || 0, job.reviewStarted || 0, job.git?.progressAt || 0,
     job.completed || 0, job.decided || 0, job.thread?.at(-1)?.time || 0,

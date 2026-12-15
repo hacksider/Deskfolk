@@ -25,15 +25,38 @@ function recordRisk(office, job, issue, lead, outcome, reason, close = true) {
 const openRisks = (job) =>
   job.issues.filter((i) => i.kind === 'issue' && !i.resolved && !i.signoff);
 
+// One extra VP intervention per revision chain. Never retry the risky action
+// just because time passed, or use a previous decision as acceptance.
+function recoveryIssue(office, job) {
+  if (!job.projectId || job.solo || job.seating || job.status !== 'blocked' ||
+      job.recovery?.finished || job.recoveryUsed || (job.riskAttempts || 0) >= 2) return;
+  const hold = job.issues.find((i) => i.kind === 'safety' && i.blocking && !i.resolved);
+  const vp = office.chief();
+  if (!hold || !vp || vp.id === job.agent ||
+      !office.projects.items.some((p) => p.id === job.projectId) ||
+      !office.projects.eligible(job.projectId, vp.id)) return;
+  if (!job.recovery) {
+    job.recovery = { pending: true, started: Date.now(), lead: vp.id };
+    office.board.event(job, vp.id, job.agent, 'Looking for a safe next step and specialist help.', 'Recovery');
+  }
+  return hold;
+}
+
+function canRecruit(office, job, lead) {
+  return job.recovery?.pending && !job.recovery.hire && lead.kind === 'vp' &&
+    !office.state.requireApproval && !job.solo && office.projects.get(job.projectId).automatic;
+}
+
 // Management reviews use the same employee slots as normal work. No background polling.
 export function dispatchReviews(office) {
   for (const job of [...office.state.jobs].reverse()) {
     if (job.type !== 'task' || job.reviewing || job.reviewError) continue;
     if (job.issues.some((i) => i.kind === 'question' && !i.resolved)) continue;
-    const blocker =
+    const recovery = recoveryIssue(office, job);
+    const blocker = recovery || (
       job.status === 'blocked' &&
-      job.issues.find((i) => i.kind === 'issue' && i.blocking && !i.resolved);
-    const risks = openRisks(job);
+      job.issues.find((i) => i.kind === 'issue' && i.blocking && !i.resolved));
+    const risks = recovery ? [recovery] : openRisks(job);
     const followUp = job.status === 'accepted' && risks.some((i) => !i.blocking);
     if (job.status !== 'delivered' && !blocker && !followUp) continue;
     if (job.projectId && !office.projects.items.some((p) => p.id === job.projectId)) {
@@ -44,7 +67,7 @@ export function dispatchReviews(office) {
     const available = office.state.people
       .filter((p) => !p.fired && (!job.projectId || office.projects.eligible(job.projectId, p.id)))
       .sort((a, b) => rank(a, author, job) - rank(b, author, job));
-    const reviewers = risks.length
+    const reviewers = recovery ? available.filter((p) => p.id === job.recovery.lead) : risks.length
       ? available.filter((p) => p !== author && position(p) > 0)
       : available;
     if (
@@ -98,7 +121,7 @@ function eligiblePeers(office, job, lead) {
 
 // A clarification keeps the existing delivery and any commit intact. It never constitutes a decision.
 function askForEvidence(office, job, lead, clarification, remaining) {
-  const { id, question } = clarification;
+  let { id, question, hire } = clarification;
   const message = typeof question === 'string' ? question.trim() : '';
   if (
     !remaining ||
@@ -108,6 +131,16 @@ function askForEvidence(office, job, lead, clarification, remaining) {
     job.issues.some((i) => i.reviewStatus && i.message === message)
   )
     throw Error('Review needs a specific, new question within the clarification limit.');
+  if (hire) {
+    if (id !== 'new' || !canRecruit(office, job, lead) ||
+        /\b(vp|vice president|director|manager|lead|head|supervisor)\b/i.test(hire.role) ||
+        office.state.people.some((p) => !p.fired && p.role.toLowerCase() === hire.role.trim().toLowerCase()))
+      throw Error('Choose an existing specialist or an unfilled specialist role.');
+    const { name, role, trait, method } = hire;
+    const person = office.hire({ name, role, trait, method, byVP: true });
+    job.recovery.hire = id = person.id;
+    office.board.event(job, lead.id, id, role + ' joined to help with this ticket.', 'Specialist hired');
+  }
   if (id === null) {
     office.board.askOwner(job, lead, message, job.status);
     return;
@@ -142,6 +175,9 @@ async function answerReview(office, job, lead, peer) {
           method: peer.method,
           reviewer: lead.name,
           question: pending.question,
+          assignment: job.brief.slice(0, 2500),
+          snapshot: job.git && { base: job.git.base, commit: job.git.commit, files: job.git.files?.length },
+          decisions: job.thread.filter((e) => e.kind === 'Decision').slice(-3).map((e) => e.message),
           report: job.report,
           delivery: peer.id === job.agent ? job.result?.slice(0, 12000) : undefined,
           risks: job.issues.filter((i) => !i.resolved).map((i) => i.message),
@@ -174,16 +210,19 @@ async function review(office, job, lead, blocker, followUp) {
       office.projects.require(job.projectId, job.agent);
       office.projects.activate(job.projectId, lead.id);
     }
-    const risks = openRisks(job).filter((issue) => (blocker ? issue === blocker : !issue.blocking));
+    const recovery = blocker && blocker.kind === 'safety' && job.recovery?.pending;
+    const risks = recovery ? [blocker] :
+      openRisks(job).filter((issue) => (blocker ? issue === blocker : !issue.blocking));
     const projectPlan = office.state.jobs.find((plan) => plan.id === job.planId && plan.projectGoal);
     const goal = job.goalReview && projectPlan;
     if ((blocker || followUp) && !risks.length) return;
     const patch = !followUp && job.git?.commit ? office.projects.diff(job.id) : '';
+    const since = recovery ? job.recovery.started : 0;
     const remaining = Math.max(
       0,
       2 -
-        job.thread.filter((e) => e.kind === 'Review question').length -
-        job.issues.filter((i) => i.reviewStatus).length,
+        job.thread.filter((e) => e.kind === 'Review question' && (!since || e.time >= since)).length -
+        job.issues.filter((i) => i.reviewStatus && (!since || i.time >= since)).length,
     );
     const prompt = [
       'You are the acting manager. Assess impact, likelihood, evidence and reversibility for all risks. Decide yourself. Never invent verification, authorize destructive actions, exceed permissions or request owner approval. Prefer small, testable changes. Set reverse false by default.',
@@ -196,6 +235,9 @@ async function review(office, job, lead, blocker, followUp) {
       'Own this decision through completion. Check the original requirements, supporting evidence, verification gaps and previous feedback. Follow up with specific corrective actions when necessary. Never approve based only on confidence or promises.',
       goal ? 'This is the final project check. Compare the evidence with the owner’s full description below. Require corrections for any missing requested deliverable or essential verification.' : '',
       'You own risk sign-off. For each reported risk state your decision, evidence, limits and mitigation in answer. Sign off only if all listed risks are acceptable within the stated scope. Acceptance never authorizes deployment or extra permissions.',
+      recovery ? 'You are the VP handling an unresolved ticket. Choose a concrete reversible path to finish the original requirements. Resolve routine decisions yourself, use an eligible specialist for missing expertise, and split verification from implementation where possible. A local-only correction need not wait for release approval. Respect explicit holds and the actual evidence. A proceed decision resumes this same ticket, never certifies completion. If no safe work is possible, state the exact missing evidence and next action.' : '',
+      canRecruit(office, job, lead) ? 'Prefer an existing colleague. Only for a missing specialty, clarification may use id "new" with hire {name (40 characters max),role (60),trait (48),method (480)} for one new specialist and a concrete question. Never hire a manager. Otherwise hire must be null.' : 'Always set clarification.hire to null.',
+      'Only ask the owner for a fact that cannot be determined from records or other employees. Explain what is missing, how it affects delivery and your recommended answer in plain language.',
       followUp
         ? 'Set clarification null, reverse false and shareLessons false.'
         : remaining
@@ -250,6 +292,7 @@ async function review(office, job, lead, blocker, followUp) {
         delivery: job.result?.slice(0, 24000),
         truncated: job.result?.length > 24000,
         blocker: blocker?.message,
+        previousDecision: recovery ? blocker.signoff?.reason : undefined,
         risks: risks.map((i) => i.message),
         suggestions: tips(job).map((n) => n.lesson),
         patch: patch.slice(0, 24000),
@@ -292,6 +335,11 @@ async function review(office, job, lead, blocker, followUp) {
       return;
     }
     if (blocker) {
+      if (recovery) {
+        job.recovery.pending = false;
+        job.recovery.finished = Date.now();
+        job.recoveryUsed = true;
+      }
       delete job.reviewing;
       office.board.note(lead, job, 'Risk decision. ' + note);
       if (result.accept && (job.riskAttempts || 0) < 2) {
@@ -308,7 +356,7 @@ async function review(office, job, lead, blocker, followUp) {
     if (result.accept && result.reverse)
       throw Error('Inconsistent review. Cannot accept and reverse a change together.');
     const exhausted = !result.accept && job.rework >= 2;
-    const hold = exhausted && projectPlan;
+    const hold = exhausted && !!job.projectId;
     const stop = exhausted && !hold;
     if (job.git?.commit && (stop || result.reverse)) office.projects.reverse(job.id, lead.id);
     for (const issue of risks)
