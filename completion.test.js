@@ -103,3 +103,43 @@ test('supporting tasks and blocked reporters get no completion messages', async 
   office.board.announce(subtask);
   assert.equal(subtask.completion, undefined);
 });
+
+test('project work resumes after a transient failure and completes only after the original goal is checked', async () => {
+  const { office, vp, worker, state, answers } = fixture();
+  const project = office.projects.createOfficeProject('Invoices');
+  const originalAsk = office.ask;
+  const calls = [];
+  office.ask = async (prompt, mode) => {
+    calls.push(prompt);
+    if (calls.length === 2) throw Error('Timed out. Please try a smaller request.');
+    return originalAsk(prompt, mode);
+  };
+  answers.push(
+    { answer: 'Assigned', plan: [{ id: worker.id, brief: 'Prepare the invoice', after: [], permission: 'read' }] },
+    { answer: 'Subtotal and taxes checked' },
+    { answer: 'Owner description checked, including the PDF requirement.' },
+    { answer: 'Usable PDF delivered and checked.' },
+  );
+  const plan = office.start(vp.id, 'chat', 'Deliver a PDF invoice with the tax total', null, 'You', null, {
+    projectId: project.id,
+    projectGoal: true,
+  });
+  await settle();
+  const work = state.jobs.find((job) => job.planId === plan.id && !job.goalReview);
+  const final = state.jobs.find((job) => job.planId === plan.id && job.goalReview);
+  assert.equal(work.transientRetries, 1);
+  assert.equal(work.status, 'delivered');
+  assert.equal(final.status, 'waiting');
+  office.decide(work.id, true);
+  await settle();
+  assert.match(calls[3], /Original project description from the owner: Deliver a PDF invoice with the tax total/);
+  assert.equal(work.completion, undefined);
+  office.decide(final.id, false, 'Deliver the PDF, not only a report.');
+  await settle();
+  const revision = state.jobs.find((job) => job.previous === final.id);
+  assert.equal(revision.goalReview, true);
+  assert.equal(final.completion, undefined);
+  office.decide(revision.id, true);
+  assert.deepEqual(revision.completion.tasks, [work.id, revision.id]);
+  assert.match(revision.completion.title, /Deliver a PDF invoice/);
+});

@@ -76,10 +76,13 @@ test('multiple VP plans are queued, scoped and delegated into the right projects
   assert.doesNotMatch(plans[1].prompt, /Platinum/);
   for (const p of state.projects) {
     const work = state.jobs.filter((j) => j.projectId === p.id);
-    assert.equal(work.length, 2);
+    assert.equal(work.length, 3);
     assert.equal(work[0].agent, analyst.id);
-    assert.equal(work[0].status, 'delivered');
-    assert.equal(work[1].status, 'done');
+    assert.equal(work[0].status, 'waiting');
+    assert.equal(work[0].goalReview, true);
+    assert.deepEqual(work[0].depends, [work[1].id]);
+    assert.equal(work[1].status, 'delivered');
+    assert.equal(work[2].status, 'done');
   }
 });
 
@@ -165,13 +168,13 @@ test('queued plans survive restart and a revoked project does not stop the next 
     () => {},
     async (prompt) => {
       calls.push(prompt);
-      return { answer: 'Done' };
+      return { answer: 'No workable plan', plan: [] };
     },
   );
   await settle();
   assert.deepEqual(
     copy.jobs.map((j) => j.status),
-    ['done', 'failed', 'failed'],
+    ['failed', 'failed', 'failed'],
   );
   assert.equal(calls.length, 1);
   assert.match(calls[0], /Third/);

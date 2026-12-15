@@ -16,6 +16,31 @@ export function scopedTasks(state, scope = 'office', vpId) {
   });
 }
 
+export function projectProgress(jobs) {
+  const goal = jobs.find((job) => job.projectGoal && job.status !== 'retried');
+  const current = jobs.filter((job) => job.type === 'task' &&
+    !['revision', 'retried'].includes(job.status));
+  const blocked = current.filter((job) =>
+    ['blocked', 'failed', 'cancelled'].includes(job.status) || job.reviewError);
+  const reviewing = current.filter((job) => job.status === 'delivered' && !job.reviewError);
+  const working = current.filter((job) => job.status === 'working');
+  const waiting = current.filter((job) => ['waiting', 'queued'].includes(job.status));
+  const accepted = current.filter((job) => job.status === 'accepted');
+  const latestCommit = jobs.find((job) => job.git?.commit && !job.git.reversal);
+  const publishError = accepted.find((job) => job.git?.pushError);
+  const focus = goal?.status === 'failed' ? goal
+    : blocked[0] || working[0] || reviewing[0] || waiting[0] || publishError || accepted[0] || goal;
+  const status = goal?.status === 'failed' || blocked.length ? 'Needs attention'
+    : goal?.status === 'working' || goal?.status === 'queued' ? 'Planning'
+    : working.length ? 'In progress'
+    : reviewing.length ? 'In review'
+    : waiting.length ? 'Waiting'
+    : publishError ? 'Publishing needs attention'
+    : accepted.length ? 'Work accepted'
+    : 'Ready';
+  return { goal, focus, status, latestCommit, publishError, blocked, reviewing, working, waiting, accepted };
+}
+
 // Count each open assignment once, with whoever currently has the next step.
 // Delivery credit remains with the author, even while a manager reviews it.
 export function workload(jobs) {

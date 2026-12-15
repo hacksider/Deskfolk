@@ -249,3 +249,33 @@ test('quality failures stop after two reworks without releasing rejected output'
   assert.equal(work[0].status, 'cancelled');
   assert.ok(work.every((j) => j.status !== 'accepted'));
 });
+
+test('repeated review failures on a project leave its next correction ready to resume', async () => {
+  const state = newOffice();
+  const [vp, analyst] = state.people;
+  let approve = false;
+  const office = new Office(state, () => {}, async (prompt, mode) => {
+    if (mode === true)
+      return { answer: 'Assigned', plan: [{ id: analyst.id, brief: 'Prepare a quote', permission: 'read', after: [] }] };
+    if (mode === 'decision') return { accept: approve, answer: approve ? 'Verified' : 'Missing the final amount' };
+    return { answer: 'Quote' };
+  }, { managed: true });
+  const project = office.projects.createOfficeProject('Quoting');
+  const goal = office.start(vp.id, 'chat', 'Deliver the quote with a final amount', null, 'You', null, {
+    projectId: project.id,
+    projectGoal: true,
+  });
+  await settle();
+  const held = state.jobs.find((job) => job.planId === goal.id && job.status === 'blocked');
+  const final = state.jobs.find((job) => job.planId === goal.id && job.goalReview);
+  assert.equal(held.issues[0].kind, 'safety');
+  assert.deepEqual(final.depends, [held.id]);
+  assert.equal(final.status, 'waiting');
+  assert.equal(final.completion, undefined);
+  approve = true;
+  office.board.resolve(held.id, 0, 'Use the confirmed amount and verify it.');
+  await settle();
+  assert.equal(held.status, 'accepted');
+  assert.equal(final.status, 'accepted');
+  assert.ok(final.completion);
+});

@@ -100,6 +100,7 @@ function dispatch(d) {
         advice: d.advice,
         projectId: d.projectId,
         noProject: d.noProject === true,
+        projectGoal: d.projectGoal === true,
       }).id;
     case 'resolve':
       return office.board.resolve(d.id, d.index, d.answer, null, { keepLocal: d.keepLocal === true });
@@ -137,6 +138,7 @@ function dispatch(d) {
         {
           projectId: job.projectId,
           advice: job.advice,
+          projectGoal: job.projectGoal,
         },
       );
       job.status = 'retried';

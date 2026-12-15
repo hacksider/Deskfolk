@@ -338,6 +338,27 @@ export class Office {
     }
     const resolve = (id) => recruits.find((_, i) => id === 'new:' + (i + 1))?.id || id;
     const steps = plan.map((step) => ({ ...step, id: resolve(step.id) }));
+    if (job.projectGoal) {
+      check(steps.length > 0 && steps.length <= 4, 'The project needs one to four work steps before its final check.');
+      const project = this.projects.get(job.projectId);
+      let implementer, previousEdit;
+      for (const [i, step] of steps.entries()) {
+        if (project.kind === 'office' || step.permission !== 'edit') continue;
+        const mode = this.projects.eligible(project.id, step.id);
+        check(mode === 'edit' || mode === 'auto' || (project.automatic && recruits.some((p) => p.id === step.id)),
+          'An implementation step needs someone with repository edit access.');
+        if (previousEdit && !step.after.includes(previousEdit)) step.after = [...step.after, previousEdit];
+        previousEdit = i + 1;
+        implementer = step;
+      }
+      steps.push({
+        id: (implementer || steps.at(-1)).id,
+        after: steps.map((_, i) => i + 1),
+        permission: implementer ? 'edit' : 'read',
+        goalReview: true,
+        brief: 'Verify and finish the requested project. Compare the actual deliverables with every requirement in the original project description. Reuse approved work. Fix any remaining in-scope work directly or request an eligible specialist. Provide concrete files, the runnable entry point where applicable, and evidence of verification. Flag any unmet requirement or essential check as a blocker with the exact next step.',
+      });
+    }
     const moves = this.seatingPlan(
       placements.map((s) => ({ ...s, id: resolve(s.id) })),
       recruits,
@@ -363,7 +384,7 @@ export class Office {
       });
       this.board.note(chief, task, 'I asked ' + lead.name + ' to organize our team floors.', true);
     }
-    this.board.delegate(chief, steps, job.projectId, job.pushTarget, job.localOnly, job.id);
+    this.board.delegate(chief, steps, job.projectId, job.pushTarget, job.localOnly, job.id, job.projectGoal);
   }
   fire(id) {
     const p = this.person(id);
@@ -408,6 +429,7 @@ export class Office {
         jobs.push(
           this.prepareJob(agent.id, row.plan ? 'chat' : 'task', row.brief, null, 'You', null, {
             projectId: project.id,
+            projectGoal: !!row.plan,
           }),
         );
       }
@@ -448,6 +470,7 @@ export class Office {
       if (options.noProject) job.noProject = true;
       if (options.advice === true) job.advice = true;
       job.canHire = !job.advice && !this.state.requireApproval;
+      if (options.projectGoal && options.projectId && !job.advice) job.projectGoal = true;
     }
     if (
       !options.projectId &&
@@ -522,6 +545,7 @@ export class Office {
     if (type === 'task') {
       job.previous = options.previous;
       if (options.planId) job.planId = options.planId;
+      if (options.goalReview) job.goalReview = true;
       if (options.requestFor) {
         job.requestFor = options.requestFor;
         job.requestedBy = options.requestedBy;
@@ -711,6 +735,8 @@ export class Office {
       );
     }
     if (job.type === 'task') {
+      const goal = this.state.jobs.find((plan) => plan.id === job.planId && plan.projectGoal);
+      if (goal) instructions.push('Original project description from the owner: ' + goal.brief);
       instructions.push(...this.board.routing(job, p));
       return [...instructions, ...this.board.context(job)].join('\n');
     }
@@ -768,6 +794,8 @@ export class Office {
           : 'Assign new hires in the same plan using id "new:1" for the first hire, "new:2" for the second, etc.',
         job.advice
           ? 'Advice only. Return plan [].'
+          : job.projectGoal
+            ? 'Run this project through delivery. Return one to four concrete work steps with id (exact roster ID or allowed new hire reference), a self-contained brief, after (1-based earlier prerequisites, or []), and permission (edit for implementation, read for analysis or review). Cover the full description. For software changes in Git, include edit steps that produce working code. Include runnable verification where available. Deskfolk adds a final check against the original project description.'
           : 'For actionable requests, delegate using plan, up to five steps {id (exact roster ID or allowed new hire reference), brief (self-contained task), after (1-based earlier step numbers required as approved inputs), permission (edit for implementation, read for review)}. Prefer the BSA for requirements. Independent tasks have after: [] and may run concurrently. Give each person clear ownership. For Git implementation in one repository, chain edit steps with after so each starts from the prior reviewed commit. Combine the team’s contributions in a final dependent task when useful. Do not duplicate work or share private chat history. The app dispatches and tracks tasks automatically.',
       );
     }
@@ -823,7 +851,8 @@ export class Office {
         p.messages.push(greeting(answer, { recommendation, result: job.id }));
         if (
           mode === true &&
-          (plan?.length ||
+          (job.projectGoal ||
+            plan?.length ||
             response.hires?.length ||
             response.placements?.length ||
             response.organizer)
@@ -831,6 +860,7 @@ export class Office {
           try {
             this.dispatchPlan(p, job, response);
           } catch (e) {
+            if (job.projectGoal) throw e;
             p.messages.push(greeting('I couldn’t dispatch the plan. ' + e.message));
           }
         }
@@ -838,7 +868,12 @@ export class Office {
     } catch (e) {
       if (job.type === 'chat' && p.kind === 'vp')
         job.productivity = requestedChart(job.brief, p.name);
-      this.fail(job, e.message);
+      const goal = job.projectGoal || this.state.jobs.some((plan) => plan.id === job.planId && plan.projectGoal);
+      if (goal && !job.git?.commit && (job.transientRetries || 0) < 2 &&
+          /^(Timed out\.|Codex returned no result\.|The employee returned an incomplete response\.|Empty response\.)/.test(e.message)) {
+        job.transientRetries = (job.transientRetries || 0) + 1;
+        job.status = 'queued';
+      } else this.fail(job, e.message);
     }
     this.schedule();
     this.autoReview();
@@ -861,7 +896,7 @@ export class Office {
     job.learn = enabled === true;
     this.save();
   }
-  decide(id, accept, feedback, learn = false) {
+  decide(id, accept, feedback, learn = false, { hold, reviewer } = {}) {
     const job = this.state.jobs.find((j) => j.id === id);
     check(
       job?.type === 'task' && job.status === 'delivered' && !job.reviewing,
@@ -907,14 +942,17 @@ export class Office {
           permission: job.permission,
           previous: job.id,
           planId: job.planId,
+          goalReview: job.goalReview,
           requestFor: job.requestFor,
           requestedBy: job.requestedBy,
           expertise: job.expertise,
           pushTarget: job.pushTarget,
           localOnly: job.localOnly,
+          defer: !!hold,
         },
       );
       this.board.redirect(job, replacement);
+      if (hold) this.board.flag(replacement, reviewer, hold, true, 'safety', 'quality');
     }
     this.schedule();
     this.autoReview();

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { productivity, scopedTasks, briefing, workload } from './public/productivity.js';
+import { productivity, projectProgress, scopedTasks, briefing, workload } from './public/productivity.js';
 import { newOffice, Office } from './office.js';
 
 const at = (date) => new Date(2026, 11, date, 12).getTime();
@@ -15,6 +15,25 @@ const task = (status, day = 14, extra = {}) => ({
   status,
   time: at(day),
   ...extra,
+});
+
+test('project progress distinguishes a hold, active work, final review and publishing', () => {
+  const goal = { type: 'chat', projectGoal: true, status: 'done' };
+  const old = task('revision');
+  const blocked = task('blocked');
+  const working = task('working');
+  const reviewing = task('delivered', 14, { goalReview: true });
+  const git = task('accepted', 14, { git: { commit: 'abc', pushError: 'Origin unavailable' } });
+  const progress = projectProgress([goal, old, working, blocked, reviewing, git]);
+  assert.equal(progress.status, 'Needs attention');
+  assert.equal(progress.focus, blocked);
+  assert.deepEqual(progress.working, [working]);
+  assert.deepEqual(progress.reviewing, [reviewing]);
+  assert.equal(progress.latestCommit, git);
+  assert.deepEqual(progress.accepted, [git]);
+  assert.equal(projectProgress([goal, reviewing, git]).status, 'In review');
+  assert.equal(projectProgress([goal, git]).status, 'Publishing needs attention');
+  assert.equal(projectProgress([]).status, 'Ready');
 });
 
 test('delivery and decision dates are independent and each version counts once', () => {

@@ -1347,6 +1347,11 @@ nav {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.project-status {
+  border-block: 1px solid var(--edge);
+  margin-block: 12px;
+  padding-block: 3px 10px;
+}
 .repo h3 {
   display: flex;
   align-items: center;

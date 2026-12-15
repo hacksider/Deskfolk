@@ -73,7 +73,7 @@ export class TaskBoard {
       }
     }
   }
-  delegate(manager, plan, projectId, pushTarget, localOnly, planId) {
+  delegate(manager, plan, projectId, pushTarget, localOnly, planId, projectGoal = false) {
     this.validatePlan(plan, projectId);
     const tasks = [];
     for (const step of plan) {
@@ -81,8 +81,10 @@ export class TaskBoard {
       const job = this.office.start(step.id, 'task', step.brief, null, manager.name, manager.id, {
         depends,
         planId,
+        goalReview: step.goalReview,
         projectId,
-        permission: step.permission === 'read' ? 'read' : undefined,
+        permission: projectGoal && step.permission === 'edit' ? 'edit'
+          : step.permission === 'read' ? 'read' : undefined,
         pushTarget,
         localOnly,
       });

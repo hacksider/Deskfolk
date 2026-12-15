@@ -2,7 +2,7 @@ import { interactions } from '/interactions.js';
 import { contributions, tips, sharedTip } from '/learning.js';
 import { rooms, plans, planFor, lookFor, prints, pets, walkers } from './floors.js';
 import { responsibility } from './positions.js';
-import { periods, productivity, scopedTasks, workload } from './productivity.js';
+import { periods, productivity, projectProgress, scopedTasks, workload } from './productivity.js';
 import { marked } from '/marked.js';
 import purify from '/purify.js';
 import { avatar, drawRoom } from './art.js';
@@ -941,13 +941,18 @@ function addProjectRow(initial = '') {
   if (rows.children.length > 1) select.focus();
 }
 function projectSummary(id) {
-  const jobs = projectJobs(id);
-  if (!jobs.length) return '';
-  const open = jobs.filter((j) =>
-    ['queued', 'waiting', 'working', 'blocked', 'delivered'].includes(j.status),
-  );
-  const latest = open[0] || jobs[0];
-  return `<p><b>${open.length} open</b> · ${esc(phase(latest))}<br>${esc(summary(latest))}</p>`;
+  const { goal, focus, status, latestCommit, publishError, blocked, reviewing, working, waiting, accepted } =
+    projectProgress(projectJobs(id));
+  const g = latestCommit?.git;
+  const target = g?.mainPushed || g?.synced ? 'Published to origin/main'
+    : g?.pushed ? 'Task branch published to origin' : 'Local branch';
+  const issue = focus && openIssues(focus).find((entry) => entry.blocking);
+  return `<div class="project-status"><p><b>${esc(status)}</b>${goal ? ' · ' + esc(summary(goal)) : ''}</p>
+    <small>${working.length} working · ${waiting.length} queued or waiting · ${reviewing.length} in review · ${blocked.length} need attention · ${accepted.length} accepted</small>
+    ${focus ? `<p>${esc(phase(focus) || status)} · ${esc(summary(focus))}${issue ? '<br>' + esc(issue.message) : focus.error ? '<br>' + esc(focus.error) : ''}</p>${button('job', 'Open current work', 'arrow-right', focus.id, 'link')}` : ''}
+    ${g ? '<p>Latest commit <code>' + esc(g.commit.slice(0, 10)) + '</code> · ' + esc(target) + '</p>' : ''}
+    ${publishError ? '<p class="alert">' + esc(publishError.git.pushError) + '</p>' : ''}
+    </div>`;
 }
 function publishLabel(p) {
   return p.syncMain ? 'Publish to main and sync folder' : p.pushTarget ? 'Push task branches' : 'Local by default';
@@ -986,7 +991,7 @@ function projectsList() {
           : button('makeActive', 'Make active for VP chat', 'pin', p.id, 'link'))
         : ''}
       ${button('projectHistory', 'Memory & history', 'book-open', p.id, 'link')}
-      <div class="row">${button('access', 'Access', 'settings-2', p.id, 'outline')}${accessFor(p, chief()?.id) ? button('planProject', 'Plan with VP', 'network', p.id, 'outline') : ''}
+      <div class="row">${button('access', 'Access', 'settings-2', p.id, 'outline')}${accessFor(p, chief()?.id) ? button('planProject', 'Run project', 'network', p.id, 'outline') : ''}
       ${live().some((a) => accessFor(p, a.id)) ? button('projectTask', 'New task', 'plus', p.id, 'primary') : ''}</div></article>`,
       )
       .join('')}`,
@@ -1068,15 +1073,15 @@ function permissionForm(id) {
 function planProject(id) {
   const p = getProject(id);
   show(
-    'Plan with ' + first(chief()),
+    'Run ' + p.name,
     `<form id="planning"><label>Goal for ${esc(p.name)}<textarea name="brief" required maxlength="12000" placeholder="Have the team investigate, implement and review…"></textarea></label>
-    <p class="sub">Your VP can hire and assign up to five tasks. ${p.kind === 'office' ? 'This project has its own memory and no repository.' : p.pushTarget ? publishLabel(p) + ' after approval.' : 'Prefix with /push to publish accepted commits on task branches.'}</p>
-    <div class="row"><button class="primary">Plan and delegate</button></div></form>`,
+    <p class="sub">${esc(first(chief()))} will assign the work and have the team check the result against your description. ${p.kind === 'office' ? 'This project has its own memory and no repository.' : p.pushTarget ? publishLabel(p) + ' after approval.' : 'Prefix with /push to publish accepted commits on task branches.'}</p>
+    <div class="row"><button class="primary">Start work</button></div></form>`,
   );
   $('#planning').onsubmit = submit(async (d) => {
     const agent = chief().id;
-    await update({ action: 'start', type: 'chat', agent, projectId: id, brief: d.brief });
-    choose(agent);
+    await update({ action: 'start', type: 'chat', agent, projectId: id, brief: d.brief, projectGoal: true });
+    projectsList();
   });
 }
 function repositoryField(projectId) {
