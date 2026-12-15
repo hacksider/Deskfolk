@@ -882,6 +882,41 @@ test('a downstream task reads approved Git content and a revision starts on the 
   assert.equal(office.state.jobs.find((j) => j.previous === dependent.id).git.base, job.git.commit);
 });
 
+test('Windows edit paths and launcher line endings survive a late submission', async (t) => {
+  const { start, replies, git } = fixture(t);
+  const launch = '@echo off\r\nnode Launch.js\r\n';
+  replies.push(...Array(7).fill(read), { result, edits: [
+    { path: '.\\Run App.bat', find: '', replace: launch },
+    { path: 'web\\.gitignore', find: '', replace: '/dist/\r\n' },
+    { path: './sum.cjs', find: 'a-b;\r\n', replace: 'a+b;\r\n' },
+  ] });
+  const job = start();
+  await settle();
+  assert.equal(job.status, 'delivered', job.error);
+  assert.equal(git('show', job.git.commit + ':Run App.bat'), '@echo off\nnode Launch.js');
+  assert.equal(git('show', job.git.commit + ':web/.gitignore'), '/dist/');
+  assert.equal(git('diff', '--check', job.git.base, job.git.commit), '');
+});
+
+test('invalid last-round edits get specific feedback and bounded correction turns', async (t) => {
+  const { start, replies, calls, git } = fixture(t);
+  const bad = (path, replace) => ({ result, edits: [...edit.edits, { path, find: '', replace }] });
+  replies.push(...Array(7).fill(read), bad('..\\outside', 'x'), bad('file.txt','a\0b'), edit);
+  const job = start();
+  await settle();
+  assert.equal(job.status, 'delivered', job.error);
+  assert.match(calls[8].prompt, /Edit 3 rejected \(parent directory\)/);
+  assert.match(calls[9].prompt, /Edit 3 in file.txt contains a NUL/);
+  assert.equal(git('branch', '--list', 'deskfolk/*').split('\n').length, 1);
+  replies.push(...Array(7).fill(read), ...Array(3).fill(bad('foo\\.git\\config','x')));
+  const failure = start();
+  await settle();
+  assert.equal(failure.status, 'failed');
+  assert.match(failure.error, /protected Git path/);
+  assert.equal(calls.length, 20);
+  assert.equal(git('branch', '--list', 'deskfolk/*').split('\n').length, 1);
+});
+
 test('file restrictions and validation keep rejected changes off branches', async (t) => {
   const { start, replies, calls, git } = fixture(t);
   for (const path of [
@@ -889,6 +924,10 @@ test('file restrictions and validation keep rejected changes off branches', asyn
     '../outside',
     'C:/system',
     'nested/.git/config',
+    '.github/workflows/private.yml',
+    '.gitignore/config',
+    '\\\\server\\share',
+    'web\\.env',
     'oops.json',
     'office.json.tmp',
     'Deskfolk-team-report.md',

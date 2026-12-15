@@ -15,7 +15,7 @@ function safe(path) {
     path.length > 0 &&
     path.length < 1024 &&
     !privatePath(path) &&
-    !/(^|\/)\.git/i.test(path) &&
+    !/(^|\/)\.git(?!ignore$)/i.test(path) &&
     !/[\\:\x00-\x1f<>"|?*]/.test(path) &&
     path
       .split('/')
@@ -24,6 +24,28 @@ function safe(path) {
           part && !/[. ]$/.test(part) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(part),
       )
   );
+}
+// Accept common relative Windows spellings, then validate the canonical path.
+// Never resolve ".." segments or turn an absolute path into a relative one.
+function projectPath(path) {
+  return typeof path === 'string' ? path.replaceAll('\\', '/').replace(/^(?:\.\/)+/, '') : '';
+}
+
+function validateEdit(edit, index) {
+  const label = 'Edit ' + (index + 1);
+  const path = projectPath(edit?.path);
+  if (!safe(path)) {
+    const reason = !path ? 'missing file name' : privatePath(path) ? 'private file' :
+      /(^|\/)\.git/i.test(path) ? 'protected Git path' :
+      path.startsWith('/') || /^[A-Za-z]:/.test(path) ? 'absolute path' :
+      path.split('/').includes('..') ? 'parent directory' : 'unsupported file name';
+    throw Error(label + ' rejected (' + reason + '). Use a repository-relative project file.');
+  }
+  if (typeof edit.find !== 'string' || typeof edit.replace !== 'string')
+    throw Error(label + ' in ' + path + ' requires text for both find and replace.');
+  if (edit.find.includes('\0') || edit.replace.includes('\0'))
+    throw Error(label + ' in ' + path + ' contains a NUL character. Submit text files only.');
+  return path;
 }
 function cmd(root, args, { input, index, allowOne = false, remote = false } = {}) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
@@ -852,17 +874,18 @@ export class Projects {
         ? 'EDIT access is active through Deskfolk. Your shell is intentionally read-only. Use the edits array to create or modify project files, even in a new repository with no source yet. Return all edits together with the final result. Each edit {path,find,replace} replaces one exact unique string from an already-read file. Preserve formatting. For new text files use find="" and supply the entire body as replace. Deskfolk validates and commits changes on a new local branch. Add appropriate tests. Report any unexecuted tests as verification limits. Never claim they passed.'
         : 'Read only. Return edits=[] and provide specific findings.',
     ].join('\n');
-    for (let turn = 1; turn <= 8; turn++) {
+    let rounds = 8, rejections = 0;
+    for (let turn = 1; turn <= rounds; turn++) {
       guard();
       const matches = eligible.filter((path) => path.toLowerCase().includes(filter));
-      git.progress = p.name + ' · Step ' + turn + ' of 8 · ' + watch.size + ' files read';
+      git.progress = p.name + ' · Step ' + turn + ' of ' + rounds + ' · ' + watch.size + ' files read';
       git.progressAt = Date.now();
       this.office.save();
       const response = await this.office.ask(
         [
           prompt,
           instructions,
-          'Round ' + turn + ' of 8. ' + feedback,
+          'Round ' + turn + ' of ' + rounds + '. ' + feedback,
           'Available paths (' +
             matches.length +
             ' matches, first 1200): ' +
@@ -898,7 +921,8 @@ export class Projects {
       try {
         if (!result) {
           filter = String(response.filter || '').toLowerCase();
-          for (const { path, line } of requests.slice(0, 8)) {
+          for (const { path: requested, line } of requests.slice(0, 8)) {
+            const path = projectPath(requested);
             const body = read(root, files, path);
             const start = Math.max(1, Math.trunc(line) || 1);
             const lines = body.split('\n');
@@ -916,23 +940,22 @@ export class Projects {
         if (!result.answer?.trim()) throw Error('Include a final answer.');
         if (edits.length > 80) throw Error('Limit the change to 80 replacements.');
         const changes = new Map();
-        for (const { path, find, replace } of edits) {
-          if (
-            !safe(path) ||
-            typeof find !== 'string' ||
-            typeof replace !== 'string' ||
-            replace.includes('\0')
-          )
-            throw Error('Invalid edit path or content.');
+        for (const [index, edit] of edits.entries()) {
+          const path = validateEdit(edit, index);
+          const { find, replace } = edit;
           let body;
           if (files.has(path) || changes.has(path)) {
             if (!watch.has(path) || !find)
               throw Error('Read ' + path + ' before editing and use a non-empty find value.');
             body = changes.get(path) ?? read(root, files, path);
-            const pos = body.indexOf(find);
-            if (pos < 0 || pos !== body.lastIndexOf(find))
+            // Git plumbing bypasses clean filters. Preserve existing line endings
+            // and use LF for new text blobs so CR is not flagged as whitespace.
+            const eol = body.includes('\r\n') && !/(^|[^\r])\n/.test(body) ? '\r\n' : '\n';
+            const match = body.includes(find) ? find : find.replace(/\r?\n/g, eol);
+            const pos = body.indexOf(match);
+            if (pos < 0 || pos !== body.lastIndexOf(match))
               throw Error('No unique match in ' + path + '. Check the exact text.');
-            body = body.slice(0, pos) + replace + body.slice(pos + find.length);
+            body = body.slice(0, pos) + replace.replace(/\r?\n/g, eol) + body.slice(pos + match.length);
           } else {
             if (
               find ||
@@ -940,7 +963,7 @@ export class Projects {
               [...changes.keys()].some((x) => x.toLowerCase() === path.toLowerCase())
             )
               throw Error('Invalid new file name or match.');
-            body = replace;
+            body = replace.replaceAll('\r\n', '\n');
           }
           if (Buffer.byteLength(body) > MAX_FILE) throw Error('File exceeds 512 KiB.');
           changes.set(path, body);
@@ -975,12 +998,17 @@ export class Projects {
         return result;
       } catch (e) {
         if (
-          turn >= 4 ||
+          ++rejections >= 4 ||
           e.message.startsWith('fatal:') ||
           e.message.startsWith('Git could not run')
         )
           throw e;
-        feedback = 'Request rejected. Correct it. ' + e.message;
+        // Late submissions still get a chance to fix their edits, without
+        // restarting the investigation or creating a second assignment.
+        if (turn === rounds && rounds < 10 && (edits.length || turn > 8)) rounds++;
+        if (turn === rounds) throw e;
+        feedback = 'Request rejected. ' + e.message +
+          ' Correct the problem and resubmit all intended edits together. Use forward slashes, LF line endings and no trailing spaces. Do not edit private files or Git metadata.';
       }
     }
     throw Error('Reached the project inspection limit. Split the assignment into smaller tasks.');
