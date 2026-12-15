@@ -973,7 +973,7 @@ function workMessage(data) {
   if (disconnected) return 'Connection lost · Last known status';
   if (data.running.length) {
     const j = data.running[0];
-    if (data.running.length > 1) return data.running.map((step) =>
+    if (data.running.length > 1) return data.running.length + ' active · ' + data.running.map((step) =>
       label(activeWorker(step)) + (step.reviewing ? ' reviewing' : step.consult ? ' advising' : ' working')).join(' · ');
     return label(activeWorker(j)) + (j.reviewing ? ' reviewing' : j.consult ? ' advising' : ' working') + ' · ' + statusTitle(j);
   }
@@ -1050,7 +1050,7 @@ function ticketCard({ job, assignee, question, dependencies }) {
   const stateLabel = mine ? 'Answer needed' : job.reviewError ? 'Review interrupted' :
     job.recovery?.pending ? 'Finding a solution' : job.reviewing ? 'Reviewing' :
     issue?.kind === 'safety' ? 'Safety hold' : job.status === 'delivered' ? 'Awaiting review' :
-    job.status === 'waiting' ? 'Waiting' : job.status === 'accepted' && job.git?.pushError ? 'Publish failed' :
+    job.status === 'waiting' ? (job.awaitingIntegration ? 'Awaiting integration' : 'Waiting') : job.status === 'accepted' && job.git?.pushError ? 'Publish failed' :
     job.consult ? 'Consulting' : resultNames[job.status];
   return `<article class="ticket${mine ? ' mine' : ''}">
     <button class="ticket-main" data-action="statusJob" data-id="${job.id}">
@@ -1058,7 +1058,10 @@ function ticketCard({ job, assignee, question, dependencies }) {
       ${statusScope === 'all' ? '<small>' + esc(scopeName(job.projectId || 'general')) + '</small>' : ''}
       <b>${esc(statusTitle(job))}</b>
       ${detail ? '<span class="ticket-note">' + esc(detail) + '</span>' : ''}
-      ${dependencies.length ? '<small>Waiting on ' + dependencies.map((id) => ticketKey(originalTask(getJob(id) || {id}).id)).join(', ') + '</small>' : ''}
+      ${dependencies.length ? '<small>Waiting on ' + dependencies.map((id) => {
+        const input = getJob(id);
+        return esc(ticketKey(originalTask(input || {id}).id) + (input ? ' · ' + label(activeWorker(input) || input.agent) : ''));
+      }).join(', ') + '</small>' : ''}
       ${job.git?.commit ? commitNote(job) : job.git?.verifiedInput ? '<small>Tested input · ' + esc(job.git.verifiedInput.slice(0,10)) + '</small>' : ''}
       <span class="ticket-person">${mine ? icon('user-round') : owner ? face(owner) : ''}
         <span><strong>${mine ? 'You' : esc(owner?.name || author)}</strong>

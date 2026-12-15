@@ -341,14 +341,12 @@ export class Office {
     if (job.projectGoal) {
       check(steps.length > 0 && steps.length <= 4, 'The project needs one to four work steps before its final check.');
       const project = this.projects.get(job.projectId);
-      let implementer, previousEdit;
-      for (const [i, step] of steps.entries()) {
+      let implementer;
+      for (const step of steps) {
         if (project.kind === 'office' || step.permission !== 'edit') continue;
         const mode = this.projects.eligible(project.id, step.id);
         check(mode === 'edit' || mode === 'auto' || (project.automatic && recruits.some((p) => p.id === step.id)),
           'An implementation step needs someone with repository edit access.');
-        if (previousEdit && !step.after.includes(previousEdit)) step.after = [...step.after, previousEdit];
-        previousEdit = i + 1;
         implementer = step;
       }
       steps.push({
@@ -794,11 +792,12 @@ export class Office {
         project && !project.automatic
           ? 'New hires cannot access Git yet. Ask the owner to grant access in Projects. Only use existing IDs from Current team in plan.'
           : 'Assign new hires in the same plan using id "new:1" for the first hire, "new:2" for the second, etc.',
+        job.advice ? '' : 'Split independent deliverables across available specialists from the start. Use after: [] for work that can start on the current snapshot, including independent code changes, test development and analysis. Use after only for actual required inputs, shared file changes and final checks. Give parallel editors separate files and a shared interface contract. Deskfolk integrates their changes in plan order. Do not invent busywork.',
         job.advice
           ? 'Advice only. Return plan [].'
           : job.projectGoal
             ? 'Run this project through delivery. Return one to four concrete work steps with id (exact roster ID or allowed new hire reference), a self-contained brief, after (1-based earlier prerequisites, or []), and permission (edit for implementation, read for analysis or review). Cover the full description. For software changes in Git, include edit steps that produce working code. Include runnable verification where available. Deskfolk adds a final check against the original project description.'
-          : 'For actionable requests, delegate using plan, up to five steps {id (exact roster ID or allowed new hire reference), brief (self-contained task), after (1-based earlier step numbers required as approved inputs), permission (edit for implementation, read for review)}. Prefer the BSA for requirements. Independent tasks have after: [] and may run concurrently. Give each person clear ownership. For Git implementation in one repository, chain edit steps with after so each starts from the prior reviewed commit. Combine the team’s contributions in a final dependent task when useful. Do not duplicate work or share private chat history. The app dispatches and tracks tasks automatically.',
+          : 'For actionable requests, delegate using plan, up to five steps {id (exact roster ID or allowed new hire reference), brief (self-contained task), after (1-based earlier step numbers required as approved inputs), permission (edit for implementation, read for review)}. Prefer the BSA for requirements. Give each person clear ownership. Combine the team’s contributions in a final dependent task when useful. Do not duplicate work or share private chat history. The app dispatches and tracks tasks automatically.',
       );
     }
     instructions.push('Current ' + job.type + ' request from ' + job.source + ': ' + job.brief);
@@ -830,6 +829,7 @@ export class Office {
         job.projectId && job.type === 'task' && this.projects.get(job.projectId).kind !== 'office'
           ? await this.projects.work(job, p, prompt)
           : await this.ask(prompt, mode);
+      if (job.status === 'waiting' && job.awaitingIntegration) return this.schedule();
       this.recordTools(job, response);
       if (job.projectId) this.projects.require(job.projectId, p.id);
       if (!response?.answer?.trim()) throw Error('Empty response. Please retry.');

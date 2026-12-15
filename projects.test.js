@@ -385,6 +385,69 @@ test('project routing respects read-only work, exclusions and the one-writer lim
   assert.equal(git('branch'), '* main');
 });
 
+function parallelPlan(t, second) {
+  const ctx = fixture(t);
+  const { office, id, dev, vp, replies, state } = ctx;
+  const peer = office.hire({ name: 'Kim', role: 'Developer', trait: 'Kind', method: 'Check tests' });
+  office.projects.configure({ id, automatic: true });
+  replies.push(read, second, edit);
+  office.dispatchPlan(vp, { id: 'plan', projectId: id, projectGoal: true, localOnly: true }, {
+    plan: [
+      { id: dev.id, brief: 'Fix sum', permission: 'edit', after: [] },
+      { id: peer.id, brief: 'Add docs', permission: 'edit', after: [] },
+    ],
+  });
+  const [final, docs, sum] = state.jobs;
+  assert.deepEqual([sum.status, docs.status, final.status], ['working', 'working', 'waiting']);
+  return { ...ctx, final, docs, sum };
+}
+
+test('parallel editors join reviewed changes in order without another model call or a checkout write', async (t) => {
+  const { office, git, calls, replies, docs, sum, final } = parallelPlan(t, {
+    result, edits: [{ path: 'usage.md', find: '', replace: 'Use sum' }],
+  });
+  await settle();
+  assert.equal(docs.status, 'waiting');
+  assert.equal(docs.awaitingIntegration, true);
+  assert.equal(docs.git.commit, undefined);
+  assert.equal(office.busy(office.person(docs.agent)), false);
+  assert.equal(sum.status, 'delivered', sum.error);
+  office.decide(sum.id, true);
+  await settle();
+  assert.equal(docs.status, 'delivered', docs.error);
+  assert.equal(calls.length, 3);
+  assert.equal(docs.git.base, sum.git.commit);
+  assert.equal(git('show', docs.git.commit + ':usage.md'), 'Use sum');
+  assert.match(git('show', docs.git.commit + ':sum.cjs'), /a\+b/);
+  assert.equal(final.status, 'waiting');
+  replies.push({ result });
+  office.decide(docs.id, true);
+  await settle();
+  assert.equal(final.git.base, docs.git.commit);
+  assert.equal(final.status, 'delivered', final.error);
+  assert.equal(git('status', '--porcelain'), '');
+  assert.match(git('show', 'main:sum.cjs'), /a-b/);
+});
+
+test('a conflicting parallel edit is regenerated against the accepted revision', async (t) => {
+  const { office, git, replies, docs, sum, state, calls } = parallelPlan(t, {
+    result, edits: [{ path: 'info.json', find: '', replace: '{"stale":true}' }],
+  });
+  await settle();
+  replies.push({ result });
+  office.decide(sum.id, false, 'Recheck');
+  await settle();
+  const revision = state.jobs[0];
+  assert.deepEqual(docs.depends, [revision.id]);
+  replies.push({ result, edits: [{ path: 'usage.md', find: '', replace: 'updated' }] });
+  office.decide(revision.id, true);
+  await settle();
+  assert.match(calls.filter((c) => c.format === 'project').at(-1).prompt, /Recheck the new snapshot/);
+  assert.equal(docs.status, 'delivered', docs.error);
+  assert.equal(git('show', docs.git.commit + ':info.json'), '{"ready":true}');
+  assert.equal(git('show', docs.git.commit + ':usage.md'), 'updated');
+});
+
 function origin(t, git) {
   const remote = mkdtempSync(join(tmpdir(), 'deskfolk-remote-'));
   t.after(() => rmSync(remote, { recursive: true, force: true }));

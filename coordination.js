@@ -76,9 +76,11 @@ export class TaskBoard {
   delegate(manager, plan, projectId, pushTarget, localOnly, planId, projectGoal = false) {
     this.validatePlan(plan, projectId);
     const tasks = [];
+    const git = projectId && this.office.projects.get(projectId).kind !== 'office';
+    let writer;
     for (const step of plan) {
       const depends = step.after.map((n) => tasks[n - 1].id);
-      const job = this.office.start(step.id, 'task', step.brief, null, manager.name, manager.id, {
+      const job = this.office.prepareJob(step.id, 'task', step.brief, null, manager.name, manager.id, {
         depends,
         planId,
         goalReview: step.goalReview,
@@ -88,6 +90,12 @@ export class TaskBoard {
         pushTarget,
         localOnly,
       });
+      // A shared repository orders integration, not independent investigation and editing.
+      if (git && job.permission === 'edit') {
+        if (writer && !depends.includes(writer.id)) job.integrateAfter = writer.id;
+        writer = job;
+      }
+      this.office.enqueue(job);
       tasks.push(job);
       this.note(
         manager,
@@ -98,6 +106,7 @@ export class TaskBoard {
         true,
       );
     }
+    this.office.schedule();
   }
   note(person, job, message, assignment = false) {
     person?.messages.push({
@@ -255,10 +264,12 @@ export class TaskBoard {
   }
   // Revisions retain downstream links, while the original delivery remains auditable.
   redirect(oldJob, replacement) {
-    for (const j of this.jobs)
-      if (j.type === 'task' && pending(j) && j.depends.includes(oldJob.id)) {
+    for (const j of this.jobs) {
+      if (j.type !== 'task' || !pending(j)) continue;
+      if (j.integrateAfter === oldJob.id) j.integrateAfter = replacement.id;
+      if (j.depends.includes(oldJob.id))
         j.depends = j.depends.map((id) => (id === oldJob.id ? replacement.id : id));
-      }
+    }
   }
   ready(job) {
     if (job.status === 'blocked' && !job.reviewHelp &&
@@ -268,6 +279,11 @@ export class TaskBoard {
       job.status = 'queued';
     }
     if (!['waiting', 'queued'].includes(job.status)) return false;
+    if (job.integrateAfter && !job.git &&
+        ['accepted', 'cancelled'].includes(this.task(job.integrateAfter).status)) {
+      job.depends.push(job.integrateAfter);
+      delete job.integrateAfter;
+    }
     const inputs = job.depends.map((id) => this.task(id));
     const cancelled = inputs.filter((j) => j.status === 'cancelled');
     if (cancelled.length) {

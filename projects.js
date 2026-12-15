@@ -245,7 +245,23 @@ function baseFor(job, office, root, head) {
   return newest;
 }
 
+// Never replay a draft over a changed input or destination (including Windows aliases).
+function compatibleDraft(root, draft, base) {
+  if (draft.base === base) return true;
+  if (cmd(root, ['merge-base', draft.base, base]).trim() !== draft.base) return false;
+  const touched = cmd(root, ['diff', '--no-ext-diff', '--no-textconv', '--no-renames',
+    '--name-only', '-z', draft.base, base, '--']).split('\0').filter(Boolean);
+  const inputs = [...draft.files, ...draft.changes.keys()].map((name) => name.toLowerCase());
+  return !touched.some((name) => {
+    const path = name.toLowerCase();
+    return inputs.some((input) => input === path || path.startsWith(input + '/') || input.startsWith(path + '/'));
+  });
+}
+
 export class Projects {
+  // Source text stays out of persisted office data and /state. After a restart the
+  // employee regenerates the draft on the approved base, with no extra commit.
+  drafts = new WeakMap();
   constructor(office) {
     this.office = office;
     this.items = office.state.projects ??= [];
@@ -705,6 +721,12 @@ export class Projects {
       if (writer?.git?.commit)
         job.git.base = writer.git.reversal ? writer.git.base : writer.git.commit;
     }
+    const draft = this.drafts.get(job);
+    if (job.awaitingIntegration) {
+      delete job.git;
+      delete job.awaitingIntegration;
+      this.drafts.delete(job);
+    }
     const base = baseFor(job, this.office, root, info.head);
     const files = list(root, base);
     const edit = !job.consult && job.permission === 'edit' && project.grants[p.id] !== 'read';
@@ -724,6 +746,13 @@ export class Projects {
     let filter = '',
       feedback = '';
     const git = (job.git ??= { name: project.name, base });
+    if (draft && edit && draft.author === p.id && compatibleDraft(root, draft, base)) {
+      guard();
+      git.files = draft.files;
+      Object.assign(git, publish(root, base, files, draft.changes));
+      return draft.result;
+    }
+    if (draft) feedback = 'An earlier change is now approved. Recheck the new snapshot and preserve its changes before completing your assignment.';
     const previous = job.previous && this.office.board.task(job.previous);
     const candidate = previous?.projectId === project.id && previous.git?.commit === base
       ? { commit: base, branch: previous.git.branch, base: previous.git.base }
@@ -843,6 +872,24 @@ export class Projects {
           changes.set(path, body);
         }
         git.files = [...watch];
+        if (job.integrateAfter && !job.consult && !result.consult && !result.delegate &&
+            !blocker && (!result.requests?.length || result.requests.some((r) => r.permission === 'edit'))) {
+          // Keep the employee free while waiting. Nested writers must also use
+          // the approved parent, so regenerate such requests on the joined base.
+          guard();
+          for (const [path, body] of changes) {
+            if (privateRecord(body)) throw Error('Cannot commit private office data.');
+            syntax(path, body);
+          }
+          if (changes.size)
+            this.drafts.set(job, { author: p.id, base, files: git.files, changes, result });
+          job.depends.push(job.integrateAfter);
+          delete job.integrateAfter;
+          job.awaitingIntegration = true;
+          job.status = 'waiting';
+          git.progress = null;
+          return;
+        }
         if (changes.size) {
           guard();
           for (const body of changes.values()) {
