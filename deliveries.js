@@ -41,27 +41,34 @@ function retainedInput(office, job) {
 function reviewInput(project, prior) {
   const { commit, tree } = prior.git;
   // Only notes explicitly identifying this snapshot count as fresh evidence.
-  const lines = (project.notes || '').split('\n').filter((line) => line.includes(commit));
+  const exact = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(commit) && new RegExp('\\b' + commit + '\\b', 'i');
+  const lines = exact ? (project.notes || '').split('\n').filter((line) => exact.test(line)) : [];
   return { snapshot: tree || commit, commit,
+    hasResult: lines.some((line) => /\b(?:passed|failed|failures?|skipped|errors?)\b/i.test(line)),
     evidence: lines.length ? createHash('sha256').update(lines.join('\n')).digest('hex') : '' };
 }
 
 function newReview(office, job, input) {
   let count = 0;
+  let reviewedResult = false;
   const seen = new Set();
   for (let step = job; step; step = office.state.jobs.find((j) => j.id === step.previous)) {
     if (seen.has(step.id) || step.projectId !== job.projectId) return false;
     seen.add(step.id);
     if (!step.recovery) continue;
-    if (++count >= 4) return false;
+    // The normal correction budget must not discard the first actual test
+    // report for a candidate. A repeated report still fails the check below.
+    if (++count >= 4 && !input.hasResult) return false;
     // Older saved recoveries did not record the input. Reconstruct it from
     // the rejected delivery, never from the work produced after recovery.
     const prior = office.state.jobs.find((j) => j.id === step.previous);
     const last = step.recovery.input || (prior?.git?.commit && reviewInput({}, prior));
-    if (last && (input.snapshot === last.snapshot || input.commit === last.commit) &&
-        (!input.evidence || input.evidence === last.evidence)) return false;
+    if (last && (input.snapshot === last.snapshot || input.commit === last.commit)) {
+      if (!input.evidence || input.evidence === last.evidence) return false;
+      if (last.hasResult) reviewedResult = true;
+    }
   }
-  return true;
+  return count < 4 || !reviewedResult;
 }
 
 // One ordinary recovery per chain. Later quality decisions require new

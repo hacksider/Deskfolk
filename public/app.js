@@ -866,7 +866,7 @@ function editNotes(id) {
   const project = getProject(id);
   show(
     'Project memory',
-    `<form id="projectNotes"><label>Notes for ${esc(project.name)}<textarea name="notes" maxlength="2000" placeholder="Goals, constraints, decisions…">${esc(project.notes)}</textarea></label><p class="sub">Shared with employees working on this project. Leave blank to clear. Keep secrets out of notes.</p><div class="row">${button('projectHistory', 'Back', 'arrow-left', id, 'link')}<button class="primary">Save notes</button></div></form>`,
+    `<form id="projectNotes"><label>Notes for ${esc(project.name)}<textarea name="notes" maxlength="8000" placeholder="Goals, constraints, decisions…">${esc(project.notes)}</textarea></label><p class="sub">Shared with employees working on this project. Put each test result and its full commit hash on the same line. Leave blank to clear. Keep secrets out of notes.</p><div class="row">${button('projectHistory', 'Back', 'arrow-left', id, 'link')}<button class="primary">Save notes</button></div></form>`,
   );
   $('#projectNotes').onsubmit = submit(async ({ notes }) => {
     await update({ action: 'projectNotes', id, notes });

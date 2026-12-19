@@ -1,4 +1,4 @@
-# Deskfolk 5.2.1
+# Deskfolk 5.2.2
 
 **You’re the CEO. Your first customer is at the door.** There’s one bike left in the shop and two people just booked it. Click Mara’s desk, grab the mic, and give your VP her first assignment.
 
@@ -50,7 +50,7 @@ Click the status bar above the office floor or open **Projects → Project statu
 
 **Assigned to you** shows questions only you can answer. Select **Answer & resume** to return a ticket to the employee or reviewer. Managers decide ordinary issues. If the first decision leaves a project on hold, the VP gets a recovery review with access to eligible colleagues. When automatic hiring is enabled, the VP can recruit one missing specialist for that review. Independent work and access exceptions are respected.
 
-**A second look at code.** After the first recovery, the VP can revisit a quality hold when the team submits a changed patch or adds new test evidence to project notes. Put the full Git commit hash and the result on the same line. Deskfolk checks for new information before scheduling another review and allows up to three follow-ups per ticket. These follow-ups keep corrections local. Resuming work still requires a VP decision, and the delivery goes through review again.
+**A second look at code.** After the first recovery, the VP can revisit a quality hold when the team submits a changed patch or adds new test evidence to project notes. Put the full Git commit hash and the result on the same line. Notes can hold 8,000 characters. After three follow-ups, a candidate’s first recorded test result can still trigger a VP review. Corrections stay local and delivery requires a separate review.
 
 **When evidence turns up.** Deskfolk looks for the requested specifications by title and section heading in accepted project deliveries. If an earlier search missed a named document, the VP can review the new match. The next employee who depends on the accepted retrieval receives the source text within the same access and size limits.
 
@@ -171,7 +171,7 @@ Clone or download and extract the [source](https://github.com/hacksider/Deskfolk
 | --- | --- | --- |
 | Run this copy | **Start Deskfolk.bat** | Opens [your office](http://127.0.0.1:4376) from this folder. Needs Node.js 22.13+ with npm and downloads missing web assets on first use. |
 | Install for my Windows account | **Install Deskfolk.bat** | Installs into `%LOCALAPPDATA%\Programs\Deskfolk` and adds desktop and Start menu shortcuts. |
-| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-5.2.1.exe`. Copy just the EXE to the other PC and run it. |
+| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-5.2.2.exe`. Copy just the EXE to the other PC and run it. |
 
 **Already have an office?** Use the launcher in its original folder. A separate installation starts with a fresh office because records are keyed to the app location. Keep the console open while people work. Run one copy at a time. Close it after the team finishes before updating.
 

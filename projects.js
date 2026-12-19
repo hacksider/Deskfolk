@@ -475,8 +475,8 @@ export class Projects {
     return project;
   }
   saveNotes(id, notes) {
-    if (typeof notes !== 'string' || notes.length > 2000)
-      throw Error('Use up to 2,000 characters for project notes.');
+    if (typeof notes !== 'string' || notes.length > 8000)
+      throw Error('Use up to 8,000 characters for project notes.');
     this.get(id).notes = notes.trim();
     this.office.schedule();
   }

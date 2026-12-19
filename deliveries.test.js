@@ -147,6 +147,42 @@ test('an exhausted quality hold checks a newer full-hash report once and keeps m
   assert.deepEqual(calls, [false, 'decision']);
 });
 
+test('a full project notebook can supply the first test result after the correction budget is spent', async () => {
+  const calls = [];
+  const { office, job, project, record, author } = heldAssignment(async (prompt, mode) => {
+    calls.push(mode);
+    return { accept: false, answer: 'Additional verification is necessary.' };
+  });
+  const commit = 'a'.repeat(40);
+  let previous;
+  for (const hash of ['1', '2', '3', '4']) {
+    previous = record('Earlier correction', { status: 'revision', agent: author.id, permission: 'edit',
+      previous: previous?.id, git: { commit }, recovery: { input: { commit: hash.repeat(40) }, finished: 1 } });
+  }
+  delete job.recovery;
+  Object.assign(job, { previous: previous.id, permission: 'edit', evidenceReviewUsed: true });
+  Object.assign(job.issues[0], { topic: 'quality', message: 'Await the test report.' });
+  office.projects.diff = () => 'retained patch';
+  office.managed = true;
+  const history = 'x'.repeat(1999) + '\n';
+  for (const line of [commit + ' inventory', commit + 'b passed', 'b'.repeat(40) + ' passed']) {
+    office.projects.saveNotes(project.id, history + line);
+    await settle();
+  }
+  assert.deepEqual(calls, []);
+  const notes = history + commit + ' 44 passed, 0 skipped';
+  office.projects.saveNotes(project.id, notes);
+  await settle();
+  assert.equal(project.notes, notes);
+  assert.equal(job.status, 'blocked');
+  assert.equal(job.recovery.input.hasResult, true);
+  office.projects.saveNotes(project.id, notes);
+  await settle();
+  assert.deepEqual(calls, ['decision']);
+  assert.throws(() => office.projects.saveNotes(project.id, 'x'.repeat(8001)), /8,000/);
+  assert.equal(project.notes, notes);
+});
+
 test('archive matches never reopen owner, permission, solo or exhausted risk decisions', async () => {
   for (const change of [
     ({ job }) => { job.issues.push({ kind: 'question', blocking: true }); },
