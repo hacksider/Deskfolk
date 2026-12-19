@@ -1,5 +1,6 @@
 import { mayRequest, mayTransfer, routeRequests, targetAllowed } from './routing.js';
 import { position } from './public/positions.js';
+import { needsAuthorization } from './recovery.js';
 // A task keeps a stable ID while it waits for approvals, asks colleagues and resumes.
 // The current speaker holds a single employee slot only while Codex is running.
 const text = (value, max = 1500) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
@@ -279,6 +280,11 @@ export class TaskBoard {
       job.status = 'queued';
     }
     if (!['waiting', 'queued'].includes(job.status)) return false;
+    // A saved VP step can prohibit publication even when the project defaults
+    // to pushing. Never interpret a revision's quoted feedback as a directive.
+    if (job.planId && job.projectId && !job.previous && !job.pushTarget &&
+        /\b(?:no push|do not push|never push|local[ -]only)\b/i.test(job.brief))
+      job.localOnly = true;
     if (job.integrateAfter && !job.git &&
         ['accepted', 'cancelled'].includes(this.task(job.integrateAfter).status)) {
       job.depends.push(job.integrateAfter);
@@ -331,7 +337,7 @@ export class TaskBoard {
     let remaining = 120000;
     const limits = new Map();
     for (const j of [...sources].sort((a, b) => a.result.length - b.result.length)) {
-      const size = Math.min(j.result.length, 24000, Math.floor(remaining / (sources.length - limits.size)));
+      const size = Math.min(j.result.length, 40000, Math.floor(remaining / (sources.length - limits.size)));
       limits.set(j.id, size);
       remaining -= size;
     }
@@ -605,7 +611,7 @@ export class TaskBoard {
         p.id,
         text(issue.message),
         issue.blocking === true,
-        'issue',
+        issue.blocking && needsAuthorization(issue) ? 'authorization' : 'issue',
         text(issue.topic, 100).toLowerCase(),
       );
       if (issue.blocking) {

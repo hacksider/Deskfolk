@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { temporaryConnection } from './recovery.js';
 
 export const model = 'gpt-6.3-astra';
 const schema = fileURLToPath(new URL('./vp.schema.json', import.meta.url));
@@ -51,11 +52,13 @@ function run(args, input = '', timeout = 180000, cwd = tmpdir()) {
     let out = '',
       err = '';
     const toolsUsed = new Set();
+    let toolStarted = false;
     if (args.includes('--json')) {
       createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', (line) => {
         // Do not retain raw tool arguments, results or intermediate messages.
         try {
           const { type, item } = JSON.parse(line);
+          if (item?.type === 'mcp_tool_call') toolStarted = true;
           if (type !== 'item.completed') return;
           if (item.type === 'agent_message') out = item.text;
           if (
@@ -77,18 +80,15 @@ function run(args, input = '', timeout = 180000, cwd = tmpdir()) {
     child.stdin.on('error', () => {});
     child.stdin.end(input);
     child.on('close', (code, signal) => {
-      if (code === 0) return resolve({ out: out.trim(), err, toolsUsed: [...toolsUsed] });
-      if (signal) return reject(Error('Timed out. Please try a smaller request.'));
+      if (code === 0) return resolve({ out: out.trim(), err, toolsUsed: [...toolsUsed], toolStarted });
+      const fail = (message) => reject(Object.assign(Error(message), { toolStarted }));
+      if (signal) return fail('Timed out. Please try a smaller request.');
+      if (temporaryConnection(err)) return fail('Codex connection reset or temporarily unavailable.');
       const detail = err
         .split('\n')
         .filter((s) => /error|limit|unsupported|not available|sign in/i.test(s))
         .at(-1);
-      reject(
-        Error(
-          detail?.slice(0, 320) ||
-            'Codex could not respond. Check your connection and ChatGPT sign-in.',
-        ),
-      );
+      fail(detail?.slice(0, 320) || 'Codex could not respond. Check your connection and ChatGPT sign-in.');
     });
   });
 }
@@ -169,12 +169,12 @@ export async function ask(prompt, structured = false) {
       /* Leave any unexpected files intact. */
     }
   }
-  const { out, toolsUsed } = result;
-  if (!out) throw Error('Codex returned no result. Retry the request.');
+  const { out, toolsUsed, toolStarted } = result;
+  if (!out) throw Object.assign(Error('Codex returned no result. Retry the request.'), { toolStarted });
   if (!structured) return { answer: out, toolsUsed };
   try {
     const result = JSON.parse(out);
     if (structured === 'project' || result.answer?.trim()) return { ...result, toolsUsed };
   } catch {}
-  throw Error('The employee returned an incomplete response. Please retry.');
+  throw Object.assign(Error('The employee returned an incomplete response. Please retry.'), { toolStarted });
 }

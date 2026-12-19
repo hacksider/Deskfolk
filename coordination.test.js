@@ -31,11 +31,11 @@ test('accepted long matrices retain their final scenarios within the shared inpu
   const { bsa, assign, office } = team();
   const input = assign(bsa, 'Write a matrix');
   await settle();
-  input.result = 'x'.repeat(19000) + 'Final scenario';
+  input.result = 'x'.repeat(29000) + 'Final scenario';
   office.decide(input.id, true);
   const job = assign(bsa, 'Reconcile', { depends: [input.id] });
   assert.match(office.board.context(job).join(' '), /Final scenario","truncated":false/);
-  input.result = 'x'.repeat(25000) + 'Outside the limit';
+  input.result = 'x'.repeat(40000) + 'Outside the limit';
   const capped = office.board.context(job).join(' ');
   assert.doesNotMatch(capped, /Outside the limit/);
   assert.match(capped, /"truncated":true/);

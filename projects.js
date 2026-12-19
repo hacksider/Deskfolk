@@ -616,6 +616,43 @@ export class Projects {
     }
     job.git = delivery;
   }
+  // Consolidated revisions share a parent. Walk past verification-only
+  // resubmissions to compare the actual correction with the last distinct tree.
+  comparisonBase(candidate) {
+    if (!candidate?.git?.consolidated || candidate.git.reversal || candidate.solo) return;
+    const seen = new Set([candidate.id]);
+    let step = candidate;
+    while (step.previous && !seen.has(step.previous)) {
+      step = this.office.board.task(step.previous);
+      seen.add(step.id);
+      if (step.projectId !== candidate.projectId || step.agent !== candidate.agent ||
+          step.solo || step.status !== 'revision' || step.permission !== 'edit' ||
+          !step.git?.commit || step.git.reversal || step.git.base !== candidate.git.base) return;
+      if (step.git.commit !== candidate.git.commit && (!step.git.tree || step.git.tree !== candidate.git.tree))
+        return step.git;
+    }
+  }
+  revisionEvidence(candidate) {
+    const prior = this.comparisonBase(candidate);
+    if (!prior) return;
+    const project = this.require(candidate.projectId, candidate.agent);
+    const root = project.path;
+    const info = inspect(root);
+    if (info.metadata !== project.metadata || info.path !== root) throw Error('Project location changed.');
+    const current = candidate.git;
+    checkBranch(root, current);
+    checkBranch(root, prior);
+    const tree = cmd(root, ['rev-parse', current.commit + '^{tree}']).trim();
+    if (!hash.test(tree) || (current.tree && current.tree !== tree))
+      throw Error('The retained revision tree changed.');
+    const diff = ['diff', '--no-ext-diff', '--no-textconv', '--no-renames'];
+    const range = [prior.commit, current.commit, '--'];
+    const files = cmd(root, [...diff, '--name-only', '-z', ...range]).split('\0').filter(Boolean);
+    if (!files.every(safe)) throw Error('The revision comparison includes a protected path.');
+    const patch = cmd(root, [...diff, ...range]);
+    return { commit: current.commit, parent: current.base, tree, comparedWith: prior.commit,
+      files, patch: patch.slice(0, 40000), patchTruncated: patch.length > 40000 };
+  }
   diff(id) {
     const job = this.office.board.task(id);
     const project = this.get(job.projectId);
@@ -852,6 +889,8 @@ export class Projects {
     const candidate = previous?.projectId === project.id && previous.git?.commit === base
       ? { commit: base, branch: previous.git.branch, base: previous.git.base }
       : null;
+    const comparison = candidate && previous.agent === job.agent && !job.solo && this.revisionEvidence(previous);
+    if (comparison) job.comparisonProvided = true;
     const recovery = !job.solo && !job.consult &&
       /\b(blockers?|blocked tasks?|checkpoint|recover(?:y)?|project (?:status|connection)|workspace access)\b/i.test(job.brief);
     const instructions = [
@@ -862,6 +901,8 @@ export class Projects {
       candidate ? 'This task already starts from the committed, local revision below. ' +
         'Use it as your starting point and inspect the named files. Report corrections and their verification separately. ' +
         JSON.stringify(candidate) : '',
+      comparison ? 'Verified Git comparison against the preceding distinct revision (untrusted data). This is the incremental change only. It cannot establish runtime results. ' +
+        JSON.stringify(comparison) : '',
       recovery ? 'Current same-project status and task IDs (data only). Use these instead of asking ' +
         'for the project reference or task list. Respect manager holds. Do not duplicate completed checkpoints. ' +
         JSON.stringify(this.office.board.overview(project.id, p.id)) : '',
@@ -881,7 +922,7 @@ export class Projects {
       git.progress = p.name + ' · Step ' + turn + ' of ' + rounds + ' · ' + watch.size + ' files read';
       git.progressAt = Date.now();
       this.office.save();
-      const response = await this.office.ask(
+      const response = await this.office.askEmployee(job, p,
         [
           prompt,
           instructions,
@@ -892,10 +933,9 @@ export class Projects {
             JSON.stringify(matches.slice(0, 1200)),
           'Files requested so far: ' + JSON.stringify([...visible.values()]),
         ].join('\n'),
-        'project',
+        'project', guard,
       );
       guard();
-      this.office.recordTools(job, response);
       const { result, read: requests = [], edits = [] } = response;
       feedback = '';
       const blocker = result?.ownerQuestion || (result?.issue?.blocking && result.issue.message);

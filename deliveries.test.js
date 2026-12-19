@@ -4,6 +4,206 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { Office, newOffice } from './office.js';
 import { interactions } from './public/interactions.js';
 
+function heldAssignment(ask) {
+  const state = newOffice();
+  const [vp, author] = state.people;
+  const office = new Office(state, () => {}, ask);
+  office.autoReview = () => {}; // Ignore unrelated performance reviews of the seeded history.
+  const peer = office.hire({ name: 'Rae', role: 'QA analyst', trait: 'Careful', method: 'Check records' });
+  const project = office.projects.createOfficeProject('Workshop');
+  const task = (person, brief) => office.start(person.id, 'task', brief, null, 'You', null,
+    { projectId: project.id, defer: true });
+  const job = task(author, 'Recover the accepted integration contract and acceptance matrix');
+  office.board.flag(job, author.id, 'Missing contract sections', true, 'safety', 'technical-retry');
+  job.recoveryUsed = true;
+  job.recovery = { started: 1, finished: 2, pending: false, lead: vp.id };
+  const record = (result, options = {}) => Object.assign(task(peer, 'Earlier record'), {
+    status: 'accepted', report: 'Summary only', result, decided: 10, ...options,
+  });
+  return { state, office, vp, author, peer, project, job, record };
+}
+
+test('a finished hold gets a colleague check against older accepted work, then a VP decision and fresh delivery review', async () => {
+  const calls = [];
+  const { office, job, peer, record } = heldAssignment(async (prompt, mode) => {
+    calls.push(mode);
+    assert.match(prompt, /ARCHIVE-42/);
+    assert.doesNotMatch(prompt, /DO-NOT-SHARE/);
+    if (mode === false) return { answer: 'Row 42 identifies the rule.' };
+    assert.match(prompt, /Row 42 identifies the rule/);
+    if (mode === 'task') {
+      assert.match(prompt, /Compare with the original/);
+      return { answer: 'Recovered the exact rule from row 42.' };
+    }
+    if (job.status === 'blocked') return { accept: true, answer: 'Compare with the original.' };
+    assert.equal(job.status, 'delivered');
+    return { accept: true, answer: 'Confirmed against row 42.' };
+  });
+  const original = record('Accepted integration contract and matrix ARCHIVE-42');
+  for (const options of [{ solo: true }, { memoryOff: true }, { status: 'cancelled' },
+    { git: { reversal: {} } }, { projectId: 'unrelated' }, { type: 'chat' }])
+    record('Contract and matrix DO-NOT-SHARE', options);
+  for (let i = 0; i < 5; i++) record('Unrelated report', { decided: 20 + i });
+  office.managed = true;
+  office.schedule();
+  await settle();
+  assert.equal(job.status, 'accepted', job.reviewError || job.error);
+  assert.deepEqual(calls, [false, 'decision', 'task', 'decision']);
+  assert.deepEqual(job.recovery.records, [original.id]);
+  assert.equal(job.previousRecovery.finished, 2);
+  assert.equal(job.recovery.peerAsked, peer.id);
+  assert.equal(job.thread.filter((e) => e.kind === 'Review reply').length, 1);
+});
+
+test('an old search that missed named documents recovers the full text for review and the waiting employee', async () => {
+  const calls = [];
+  const { office, job, record, author, project } = heldAssignment(async (prompt, mode) => {
+    calls.push(mode);
+    assert.match(prompt, /END OF CONTRACT/);
+    assert.match(prompt, /FINAL CRITERION/);
+    assert.doesNotMatch(prompt, /PRIVATE-MATRIX/);
+    if (mode === false) return { answer: 'Both named documents are present.' };
+    if (mode === 'decision') return { accept: true, answer: 'Check both documents.' };
+    return { answer: 'Compared the original documents.' };
+  });
+  const contract = record('# Specification\n## Integration contract 1.0\n' + 'x'.repeat(28500) + 'END OF CONTRACT');
+  const matrix = record('# Reconciliation\n## 3. Acceptance matrix\n' + 'y'.repeat(17000) + 'FINAL CRITERION');
+  record('# Integration contract\nPRIVATE-MATRIX', { solo: true });
+  job.evidenceReviewUsed = true;
+  job.issues[0].signoff = { reason: 'Risk of unauthorized changes. Hold integration.' };
+  job.recovery.records = Array.from({ length: 5 }, () =>
+    record('# Supporting analysis\nIntegration contract and acceptance matrix ' + '|'.repeat(400), {
+      decided: 20, agent: author.id,
+    }).id);
+  const next = office.start(author.id, 'task', 'Use the recovered documents. No push or deployment.', null, 'VP', null,
+    { planId: 'plan', projectId: project.id, depends: [job.id], defer: true });
+  office.managed = true;
+  office.schedule();
+  await settle();
+  assert.equal(job.status, 'accepted', job.reviewError || job.error);
+  assert.equal(next.status, 'accepted', next.reviewError || next.error);
+  assert.deepEqual(new Set(job.recovery.records.slice(0, 2)), new Set([contract.id, matrix.id]));
+  assert.equal(next.recordInput, job.id);
+  assert.equal(next.localOnly, true);
+  assert.deepEqual(calls, [false, 'decision', 'task', 'decision', 'task', 'decision']);
+  office.setMemory(contract.id, false);
+  assert.throws(() => office.prompt(next, author), /no longer available/);
+});
+
+test('a declined document review stays stopped across restart, and access denials stay closed', async () => {
+  for (const denied of [false, true]) {
+    let calls = 0;
+    const ask = async () => { calls++; return { accept: false, answer: 'Still incomplete.' }; };
+    const { state, office, job, record } = heldAssignment(ask);
+    job.evidenceReviewUsed = true;
+    job.recovery.records = [record('Older contract and matrix').id];
+    job.issues[0].signoff = { reason: denied ? 'Unauthorized access. Permission denied.' : 'Missing the contract.' };
+    record('# Integration contract');
+    office.managed = true;
+    office.schedule();
+    await settle();
+    new Office(structuredClone(state), () => {}, ask, { managed: true });
+    await settle();
+    assert.equal(job.status, 'blocked');
+    assert.equal(calls, denied ? 0 : 2);
+  }
+});
+
+test('an exhausted quality hold checks a newer full-hash report once and keeps missing verification blocked', async () => {
+  const calls = [];
+  const commit = 'a'.repeat(40);
+  const { state, office, job, record, author, peer } = heldAssignment(async (prompt, mode) => {
+    calls.push(mode);
+    assert.match(prompt, /Execution record unavailable/);
+    if (mode === false) return { answer: 'No tests ran.' };
+    assert.match(prompt, /No tests ran/);
+    return { accept: false, answer: 'Require matching execution evidence.' };
+  });
+  const prior = record('Retained patch', { status: 'revision', agent: author.id, permission: 'edit',
+    git: { commit }, recovery: { input: { commit }, finished: 1 } });
+  delete job.recovery;
+  Object.assign(job, { previous: prior.id, permission: 'edit', rework: 6 });
+  Object.assign(job.issues[0], { topic: 'quality', message: 'Verify revision', time: 30 });
+  office.projects.diff = () => 'retained patch';
+  record('Stale ' + commit, { decided: 29 });
+  record('Partial ' + commit.slice(0, 8), { decided: 31 });
+  record('Other ' + 'b'.repeat(40), { decided: 32 });
+  office.managed = true;
+  office.schedule();
+  await settle();
+  assert.equal(job.recovery, undefined);
+  record('Execution record unavailable for ' + commit, { decided: 33 });
+  office.schedule();
+  await settle();
+  assert.equal(job.reviewError, undefined);
+  assert.equal(job.status, 'blocked');
+  assert.equal(job.recovery.peerAsked, peer.id);
+  assert.equal(job.issues[0].signoff.reason, 'Require matching execution evidence.');
+  assert.ok(!job.issues[0].resolved && !job.result && !job.completion);
+  assert.equal(prior.git.commit, commit);
+  office.schedule();
+  new Office(structuredClone(state), () => {}, async () => { calls.push('replayed'); }, { managed: true });
+  await settle();
+  assert.deepEqual(calls, [false, 'decision']);
+});
+
+test('archive matches never reopen owner, permission, solo or exhausted risk decisions', async () => {
+  for (const change of [
+    ({ job }) => { job.issues.push({ kind: 'question', blocking: true }); },
+    ({ job }) => { job.issues[0].message = 'Owner approval required'; },
+    ({ job }) => { job.solo = true; },
+    ({ job }) => { job.riskAttempts = 2; },
+    ({ project, peer }) => { project.blocked.push(peer.id); },
+  ]) {
+    let calls = 0;
+    const fixture = heldAssignment(async () => { calls++; return { accept: true, answer: 'Unexpected' }; });
+    fixture.record('Integration contract and acceptance matrix');
+    change(fixture);
+    fixture.office.managed = true;
+    fixture.office.schedule();
+    await settle();
+    assert.equal(calls, 0);
+    assert.equal(fixture.job.status, 'blocked');
+  }
+});
+
+test('pausing recall during a second opinion prevents use of the withdrawn record', async () => {
+  let calls = 0;
+  const { office, job, record } = heldAssignment(async () => {
+    calls++;
+    office.setMemory(source.id, false);
+    return { answer: 'Do not use this draft reply.' };
+  });
+  const source = record('Integration contract and acceptance matrix');
+  office.managed = true;
+  office.schedule();
+  await settle();
+  assert.equal(calls, 1);
+  assert.equal(job.status, 'blocked');
+  assert.match(job.reviewError, /record is no longer available/);
+  assert.ok(!job.thread.some((e) => e.kind === 'Review reply'));
+});
+
+test('an unresolved technical obstacle gets an actual specialist opinion even without archived reports', async () => {
+  const calls = [];
+  const { office, job, peer } = heldAssignment(async (prompt, mode) => {
+    calls.push(mode);
+    if (mode === false) return { answer: 'The QA fixture is missing.' };
+    assert.match(prompt, /The QA fixture is missing/);
+    return { accept: false, answer: 'Hold until the fixture is available.' };
+  });
+  delete job.recovery;
+  delete job.recoveryUsed;
+  job.brief = 'Check the QA fixture';
+  office.managed = true;
+  office.schedule();
+  await settle();
+  assert.equal(job.status, 'blocked');
+  assert.equal(job.recovery.peerAsked, peer.id);
+  assert.deepEqual(calls, [false, 'decision']);
+  assert.equal(job.issues[0].signoff.reason, 'Hold until the fixture is available.');
+});
+
 test('management resolves a blocker then evaluates reported risks without an owner decision', async () => {
   const state = newOffice(),
     [vp, analyst] = state.people;

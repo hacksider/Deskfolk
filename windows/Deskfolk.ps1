@@ -17,7 +17,7 @@ $files = @(
     'Start Deskfolk.bat', 'windows\Deskfolk.ps1', 'package.json', 'package-lock.json',
     'server.js', 'office.js', 'codex.js', 'coordination.js', 'deliveries.js', 'learning.js',
     'lounge.js', 'news.js', 'privacy.mjs', 'projects.js', 'routing.js', 'skill-reader.mjs',
-    'storage.js', 'staffing.js', 'previews.js', 'decision.schema.json', 'project.schema.json', 'seating.schema.json',
+    'storage.js', 'staffing.js', 'previews.js', 'recovery.js', 'decision.schema.json', 'project.schema.json', 'seating.schema.json',
     'task.schema.json', 'vp.schema.json', 'public\app.js', 'public\art.js', 'public\floors.js',
     'public\index.html', 'public\interactions.js', 'public\logo.svg', 'public\positions.js',
     'public\productivity.js', 'public\style.css'

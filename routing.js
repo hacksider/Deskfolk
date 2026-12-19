@@ -56,6 +56,15 @@ function score(candidate, skills, track, load) {
   return fit * 10 + Math.min(4, track.get(candidate.id) || 0) - Math.min(6, load);
 }
 
+// For advice only. Leave assignments, ownership and access checks to the caller.
+export function adviser(office, peers, question) {
+  const terms = new Set([...words(question)].filter((word) => word.length > 3 ||
+    ['qa', 'git', 'api', 'sql', 'ui'].includes(word)));
+  const track = new Map();
+  return peers.map((person) => ({ person, fit: score(person, terms, track, office.busy(person) ? 1 : 0) }))
+    .filter(({ fit }) => fit > 0).sort((a, b) => b.fit - a.fit)[0]?.person;
+}
+
 // With at most three requests, trying the top N candidates per request takes
 // at most 27 combinations. A broad request cannot take the only API specialist.
 function matchBatch(options) {

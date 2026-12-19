@@ -1,4 +1,4 @@
-# Deskfolk 5.0.4
+# Deskfolk 5.2.1
 
 **You’re the CEO. Your first customer is at the door.** There’s one bike left in the shop and two people just booked it. Click Mara’s desk, grab the mic, and give your VP her first assignment.
 
@@ -51,6 +51,10 @@ Click the status bar above the office floor or open **Projects → Project statu
 **Assigned to you** shows questions only you can answer. Select **Answer & resume** to return a ticket to the employee or reviewer. Managers decide ordinary issues. If the first decision leaves a project on hold, the VP gets a recovery review with access to eligible colleagues. When automatic hiring is enabled, the VP can recruit one missing specialist for that review. Independent work and access exceptions are respected.
 
 **A second look at code.** After the first recovery, the VP can revisit a quality hold when the team submits a changed patch or adds new test evidence to project notes. Put the full Git commit hash and the result on the same line. Deskfolk checks for new information before scheduling another review and allows up to three follow-ups per ticket. These follow-ups keep corrections local. Resuming work still requires a VP decision, and the delivery goes through review again.
+
+**When evidence turns up.** Deskfolk looks for the requested specifications by title and section heading in accepted project deliveries. If an earlier search missed a named document, the VP can review the new match. The next employee who depends on the accepted retrieval receives the source text within the same access and size limits.
+
+**Checking a correction.** Deskfolk compares a consolidated revision with the previous distinct revision and checks both local branches. A missing comparison can prompt one additional VP review, including after the retry limit. A newer accepted report naming the full retained commit can also prompt a quality check. The VP decides whether local work can resume. Runtime checks and delivery approval remain separate.
 
 Switch between one project and **All projects**. **Work stopped** means there are blockers or failures and nobody is executing or reviewing a project assignment. Waiting tasks show their prerequisites. A disconnected server shows the last known state.
 
@@ -125,7 +129,7 @@ Suppose the tester finds that two customers can book the last bike. What changes
 
 | Memory | What comes back later | Where to look |
 | --- | --- | --- |
-| **Project history** | The booking rules, decisions and excerpts from up to four recent accepted reports can accompany the next assignment on that project. | Projects → Memory & history |
+| **Project history** | The booking rules, decisions and excerpts from up to four recent accepted reports can accompany the next assignment. A recovery review can also use up to five matching shared deliveries from that project. | Projects → Memory & history |
 | **Personal experience** | The tester can remember to submit two bookings at once. Private reflections stay with their author. Earlier revision feedback can also help them avoid repeating a mistake. | Employee profile → Experience |
 | **Team lessons** | A reviewer can approve a general tip such as “Test the last available item with two simultaneous requests.” A teammate hearing it on a walk can recall it sooner on a related task. | Team → Team lessons |
 | **Collaboration** | The team remembers who helped with similar assignments. Mara can weigh prior successes when she delegates. | Employee → Interactions → Work |
@@ -167,7 +171,7 @@ Clone or download and extract the [source](https://github.com/hacksider/Deskfolk
 | --- | --- | --- |
 | Run this copy | **Start Deskfolk.bat** | Opens [your office](http://127.0.0.1:4376) from this folder. Needs Node.js 22.13+ with npm and downloads missing web assets on first use. |
 | Install for my Windows account | **Install Deskfolk.bat** | Installs into `%LOCALAPPDATA%\Programs\Deskfolk` and adds desktop and Start menu shortcuts. |
-| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-5.0.4.exe`. Copy just the EXE to the other PC and run it. |
+| Make an installer for another PC | **Build Installer.bat** | Creates `dist\Deskfolk-Setup-5.2.1.exe`. Copy just the EXE to the other PC and run it. |
 
 **Already have an office?** Use the launcher in its original folder. A separate installation starts with a fresh office because records are keyed to the app location. Keep the console open while people work. Run one copy at a time. Close it after the team finishes before updating.
 

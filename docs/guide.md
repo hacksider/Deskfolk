@@ -103,6 +103,12 @@ Available employees can work in parallel. Each employee takes one assignment at 
 
 Open **Memory & history** on a project to see its assignments and reports, save standing notes or **Assign more work**. Project records stay in your local office. On a new assignment, the model can receive that project's notes and excerpts from up to four recent accepted reports, including decisions and next steps. This recall skips reversed work and tasks excluded from learning. Solo reports stay with their authors. Recall uses no separate model call. Keep secrets out of notes.
 
+For a technical hold, the VP can ask a relevant colleague for an independent check. To recover missing requirements or check a newer report naming a retained revision, the reviewer, adviser and returning employee can receive up to five matching shared deliveries from the same project, up to 80,000 characters total. The discussion records the sources and reply. Solo, reversed and recall-paused deliveries are excluded. This can trigger one additional review per revision chain. The VP can resume work with safeguards or keep a hold with a specific reason. Delivery still requires a separate review.
+
+Deskfolk gives priority to matching document titles and section headings. A saved search that missed a named document can receive one fresh review. Tasks directly depending on an accepted retrieval also get the matching records while access is available. The limit is 40,000 characters per specification within the shared 80,000-character budget.
+
+For consolidated revisions, Deskfolk compares the latest correction with the preceding distinct revision. It checks both branch tips and parents and identifies the current tree. A previously missing comparison can prompt one further VP decision on a technical hold. Resumed corrections stay local and require review. If verification is still blocked after that comparison, adding new test results alongside the full candidate commit hash in project notes triggers one follow-up review.
+
 Remembering a Git report does not switch branches or merge code. Use a prerequisite to continue from a specific accepted change.
 
 ## Git projects

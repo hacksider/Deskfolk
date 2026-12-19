@@ -562,6 +562,77 @@ test('a new patch or matching evidence can reopen a quality review without retry
   assert.equal(calls.filter((c) => c.format === 'decision').length, 4);
 });
 
+test('a verified incremental comparison lets the VP reconsider a capped technical hold once', async (t) => {
+  const { office, id, start, replies, calls, state, git, vp } = fixture(t);
+  office.projects.configure({ id, automatic: true });
+  office.autoReview = () => {};
+  const head = git('rev-parse', 'HEAD');
+  replies.push(read, edit);
+  const original = start();
+  await settle();
+  replies.push({ result, edits: [{ path: 'check.txt', find: '', replace: 'targeted correction' }] });
+  office.decide(original.id, false, 'Add a check');
+  await settle();
+  const changed = state.jobs[0];
+  replies.push({ result });
+  office.decide(changed.id, false, 'Recheck');
+  await settle();
+  const repeated = state.jobs[0];
+  assert.equal(repeated.git.commit, changed.git.commit);
+  office.decide(repeated.id, false, 'Check the actual correction', false,
+    { hold: 'Need a direct comparison', reviewer: vp.id });
+  const job = state.jobs[0];
+  Object.assign(job, { riskAttempts: 2, recoveryUsed: true, evidenceReviewUsed: true,
+    recovery: { finished: 1 }, git: { base: repeated.git.commit } });
+  Object.assign(job.issues[0], { topic: 'technical-retry',
+    signoff: { reason: 'Automatic retry limit reached. Resume locally.' } });
+  const before = structuredClone(state);
+  calls.length = 0;
+  replies.push({ accept: true, answer: 'Inspect locally.' }, { result },
+    { accept: true, answer: 'Corrected.' });
+  office.managed = true;
+  office.schedule();
+  await settle();
+  assert.equal(job.status, 'accepted', job.reviewError || job.error);
+  assert.equal(job.localOnly, true);
+  assert.equal(job.git.commit, changed.git.commit);
+  assert.equal(job.recovery.comparedWith, original.git.commit);
+  assert.deepEqual(calls.map((c) => c.format), ['decision', 'project', 'decision']);
+  for (const { prompt } of calls) {
+    assert.ok(prompt.includes('"comparedWith":"' + original.git.commit + '"'));
+    assert.ok(prompt.includes('"tree":"' + changed.git.tree + '"'));
+    assert.ok(prompt.includes('"files":["check.txt"]'));
+    assert.doesNotMatch(prompt, /PRIVATE_TOKEN/);
+  }
+  assert.equal(git('rev-parse', 'HEAD'), head);
+  let attempts = 0;
+  const decline = async () => { attempts++; return { accept: false, answer: 'Need test results.' }; };
+  const held = new Office(structuredClone(before), () => {}, decline, { managed: true });
+  held.autoReview = () => {};
+  await settle();
+  const stopped = new Office(structuredClone(held.state), () => {}, decline, { managed: true });
+  await settle();
+  assert.equal(stopped.board.task(job.id).status, 'blocked');
+  assert.equal(attempts, 1);
+  stopped.autoReview = () => {};
+  stopped.projects.saveNotes(id, original.git.commit + ' baseline passed');
+  await settle();
+  assert.equal(attempts, 1);
+  stopped.projects.saveNotes(id, changed.git.commit + ' isolated check failed');
+  await settle();
+  assert.equal(stopped.board.task(job.id).status, 'blocked');
+  assert.equal(attempts, 2);
+  stopped.projects.saveNotes(id, changed.git.commit + ' isolated check failed');
+  await settle();
+  assert.equal(attempts, 2);
+  git('update-ref', 'refs/heads/' + original.git.branch, head);
+  const moved = new Office(before, () => {}, decline, { managed: true });
+  moved.autoReview = () => {};
+  await settle();
+  assert.match(moved.board.task(job.id).reviewError, /branch changed/);
+  assert.equal(attempts, 2);
+});
+
 test('opted-in local integration waits for acceptance and never touches the remote', async (t) => {
   const { office, git, start, replies, remote, id } = publishing(t);
   office.projects.configure({ id, automatic: true, autoPush: true, syncMain: true, syncLocal: true });
